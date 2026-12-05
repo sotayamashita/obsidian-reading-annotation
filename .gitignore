@@ -29,3 +29,9 @@ data.json
 # Custom Rule for this repository
 reports/
 /e2e/config.json
+
+*.tsbuildinfo
+.env
+.env.*
+!.env.example
+.stryker-tmp/
