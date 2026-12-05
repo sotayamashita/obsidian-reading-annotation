@@ -1,79 +1,63 @@
 import assert from "node:assert/strict";
 import { readFileSync, statSync } from "node:fs";
-import { basename, isAbsolute, parse, resolve } from "node:path";
+import path from "node:path";
 
-interface Config {
-	obsidianCommand: string;
-	obsidianVaultPath: string;
-	reportDir: string;
-	caseDir: string;
-}
+import * as z from "zod/mini";
 
-function readConfig(repositoryPath: string): Config {
-	const configPath = resolve(repositoryPath, "e2e/config.json");
-	const config = JSON.parse(readFileSync(configPath, "utf8")) as Config;
-	const requiredFields = [
-		"obsidianCommand",
-		"obsidianVaultPath",
-		"reportDir",
-		"caseDir",
-	] as const;
+const singleLine = z.string().check(
+	z.regex(/^[^\r\n]+$/u),
+	z.refine((value) => value.trim() !== "")
+);
+const configSchema = z.object({
+	caseDir: singleLine,
+	obsidianCommand: singleLine,
+	obsidianVaultPath: singleLine,
+	reportDir: singleLine,
+});
 
-	for (const field of requiredFields) {
-		const value = config[field];
-		assert.equal(typeof value, "string", `${field}: expected a string`);
-		assert.ok(value.trim(), `${field}: expected a non-empty value`);
-		assert.ok(!/[\r\n]/.test(value), `${field}: line breaks are not allowed`);
-	}
+const readConfig = (repositoryPath: string) => {
+	const configPath = path.resolve(repositoryPath, "e2e/config.json");
+	const config = configSchema.parse(JSON.parse(readFileSync(configPath, "utf-8")));
 
 	const command = config.obsidianCommand;
 	const isCommandName = !command.includes("/");
 	assert.ok(
-		isCommandName || isAbsolute(command),
-		"obsidianCommand: use a command name or an absolute executable path",
+		isCommandName || path.isAbsolute(command),
+		"obsidianCommand: use a command name or an absolute executable path"
 	);
 
 	const vaultPath = config.obsidianVaultPath;
-	assert.ok(isAbsolute(vaultPath), "obsidianVaultPath: use an absolute path");
+	assert.ok(path.isAbsolute(vaultPath), "obsidianVaultPath: use an absolute path");
 	assert.notEqual(
-		resolve(vaultPath),
-		parse(vaultPath).root,
-		"obsidianVaultPath: the filesystem root cannot be a test vault",
+		path.resolve(vaultPath),
+		path.parse(vaultPath).root,
+		"obsidianVaultPath: the filesystem root cannot be a test vault"
 	);
 	assert.notEqual(
 		vaultPath,
 		"/absolute/path/to/reading-annotation-test",
-		"obsidianVaultPath: replace the example with your test vault path",
+		"obsidianVaultPath: replace the example with your test vault path"
 	);
 
 	for (const field of ["reportDir", "caseDir"] as const) {
 		const directory = config[field];
-		assert.ok(!isAbsolute(directory), `${field}: use a path relative to the repository`);
+		assert.ok(!path.isAbsolute(directory), `${field}: use a path relative to the repository`);
 		assert.ok(
 			!directory.split("/").includes(".."),
-			`${field}: parent traversal is not allowed`,
+			`${field}: parent traversal is not allowed`
 		);
 	}
 
-	const caseDirectory = resolve(repositoryPath, config.caseDir);
+	const caseDirectory = path.resolve(repositoryPath, config.caseDir);
 	assert.ok(statSync(caseDirectory).isDirectory(), "caseDir: expected an existing directory");
 
 	return config;
-}
+};
 
-function readPluginId(repositoryPath: string): string {
-	const manifestPath = resolve(repositoryPath, "manifest.json");
-	const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
-	const pluginId = manifest.id;
-
-	assert.equal(typeof pluginId, "string", "manifest.id: expected a string");
-	assert.ok(
-		pluginId && !/[\r\n]/.test(pluginId),
-		"manifest.id: expected a non-empty single line",
-	);
-
-	return pluginId;
-}
+const readPluginId = (repositoryPath: string): string => {
+	const manifestPath = path.resolve(repositoryPath, "manifest.json");
+	return z.object({ id: singleLine }).parse(JSON.parse(readFileSync(manifestPath, "utf-8"))).id;
+};
 
 const repositoryPath = process.cwd();
 const config = readConfig(repositoryPath);
@@ -85,9 +69,9 @@ const shellValues = [
 	repositoryPath,
 	config.obsidianCommand,
 	config.obsidianVaultPath,
-	basename(config.obsidianVaultPath),
-	resolve(repositoryPath, config.reportDir),
-	resolve(repositoryPath, config.caseDir),
+	path.basename(config.obsidianVaultPath),
+	path.resolve(repositoryPath, config.reportDir),
+	path.resolve(repositoryPath, config.caseDir),
 	pluginId,
 ];
 

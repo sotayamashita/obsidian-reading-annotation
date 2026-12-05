@@ -14,14 +14,15 @@
 		"test:watch": "vitest",
 		"typecheck": "tsc -noEmit -skipLibCheck",
 		"lint": "oxlint",
-		"check": "pnpm lint && oxfmt --check .",
-		"fix": "oxlint --fix && oxfmt .",
+		"check": "ultracite check",
+		"fix": "ultracite fix",
 		"knip": "knip",
 		"jscpd": "jscpd .",
 		"mutation": "stryker run"
 	},
 	"dependencies": {
-		"obsidian": "latest"
+		"obsidian": "latest",
+		"zod": "4.6.5"
 	},
 	"devDependencies": {
 		"@codemirror/state": "6.5.0",
@@ -39,8 +40,11 @@
 		"knip": "6.37.0",
 		"oxfmt": "0.70.0",
 		"oxlint": "1.85.0",
+		"oxlint-plugin-complexity": "3.0.0",
+		"oxlint-tsgolint": "7.0.2002",
 		"tslib": "2.4.0",
 		"typescript": "^5.8.3",
+		"ultracite": "7.12.0",
 		"vitest": "4.1.11"
 	},
 	"packageManager": "pnpm@12.8.1"

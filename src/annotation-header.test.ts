@@ -1,69 +1,46 @@
+// @vitest-environment jsdom
 import { describe, expect, it, vi } from "vitest";
-import { renderHeader, type HeaderContainer } from "annotation-header";
 
-function createMockContainer() {
-	const children: {
-		tag: string;
-		text?: string | undefined;
-		cls?: string | undefined;
-		listeners: Record<string, (() => void)[]>;
-	}[] = [];
+import { renderHeader } from "./annotation-header";
+
+const makeContainer = () => {
+	const root = document.createElement("div");
 	return {
-		children,
-		createDiv(opts?: { cls?: string }) {
-			const div = createMockContainer();
-			children.push({ tag: "div", cls: opts?.cls, listeners: {} });
-			return div;
-		},
-		createEl(
+		createEl: (
 			tag: string,
-			opts?: { text?: string; cls?: string; attr?: Record<string, string> },
-		) {
-			const el = {
-				tag,
-				cls: opts?.cls,
-				text: opts?.text,
-				listeners: {} as Record<string, (() => void)[]>,
-				addEventListener(event: string, handler: () => void) {
-					if (!el.listeners[event]) el.listeners[event] = [];
-					el.listeners[event].push(handler);
-				},
-			};
-			children.push(el);
-			return el;
+			options?: { text?: string; cls?: string; attr?: Record<string, string> }
+		) => {
+			const element = document.createElement(tag);
+			element.className = options?.cls ?? "";
+			element.textContent = options?.text ?? "";
+			for (const [name, value] of Object.entries(options?.attr ?? {})) {
+				element.setAttribute(name, value);
+			}
+			root.append(element);
+			return element;
 		},
+		root,
 	};
-}
+};
 
 describe("renderHeader", () => {
 	it("renders annotation count and open-file button", () => {
-		const container = createMockContainer();
-		const onOpenFile = vi.fn();
-
-		renderHeader(container as unknown as HeaderContainer, 3, onOpenFile);
-
-		const title = container.children.find(
-			(c) => c.tag === "div" && c.cls === "reading-annotation-header-title",
+		const container = makeContainer();
+		renderHeader(container, 3, vi.fn<() => void>());
+		expect(container.root.querySelector(".reading-annotation-header-title")?.textContent).toBe(
+			"Annotations (3)"
 		);
-		expect(title).toBeDefined();
-		expect(title!.text).toBe("Annotations (3)");
-
-		const button = container.children.find((c) => c.tag === "button");
-		expect(button).toBeDefined();
-		expect(button!.cls).toContain("reading-annotation-open-file");
+		expect(
+			container.root
+				.querySelector("button")
+				?.classList.contains("reading-annotation-open-file")
+		).toBe(true);
 	});
-
 	it("calls onOpenFile when the button is clicked", () => {
-		const container = createMockContainer();
-		const onOpenFile = vi.fn();
-
-		renderHeader(container as unknown as HeaderContainer, 2, onOpenFile);
-
-		const button = container.children.find((c) => c.tag === "button");
-		expect(button).toBeDefined();
-		expect(button!.listeners["click"]).toBeDefined();
-
-		button!.listeners["click"]![0]!();
-		expect(onOpenFile).toHaveBeenCalledOnce();
+		const container = makeContainer();
+		const open = vi.fn<() => void>();
+		renderHeader(container, 2, open);
+		container.root.querySelector("button")?.click();
+		expect(open).toHaveBeenCalledOnce();
 	});
 });

@@ -1,10 +1,6 @@
 /** @type {import('@commitlint/types').UserConfig} */
 export default {
 	extends: ["@commitlint/config-conventional"],
-	rules: {
-		"header-max-length": [2, "always", 72],
-		"no-github-mentions": [2, "always"],
-	},
 	plugins: [
 		{
 			rules: {
@@ -27,4 +23,8 @@ export default {
 			},
 		},
 	],
+	rules: {
+		"header-max-length": [2, "always", 72],
+		"no-github-mentions": [2, "always"],
+	},
 };

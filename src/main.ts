@@ -1,33 +1,27 @@
-import { type EditorView } from "@codemirror/view";
-import {
-	Editor,
-	type MarkdownFileInfo,
-	MarkdownView,
-	Notice,
-	Plugin,
-	TFile,
-	WorkspaceLeaf,
-} from "obsidian";
-import { openAnnotationModal } from "annotate";
-import { ANNOTATION_DIR, isAnnotationPath } from "annotation-types";
-import { AnnotationView, VIEW_TYPE_ANNOTATION } from "annotation-view";
-import { getAnnotationPath } from "annotation-writer";
-import { createHighlightExtension, dispatchRefreshHighlights } from "highlight-editor";
-import { highlightPostProcessor } from "highlight-reading";
-import { AnnotationSettingTab, normalizeAnnotationDirectory } from "settings";
-import { createHighlightStore, type HighlightStore } from "highlight-store";
+import type { EditorView } from "@codemirror/view";
+import type { Editor, MarkdownFileInfo } from "obsidian";
+import { MarkdownView, Plugin, TFile } from "obsidian";
 
-function getEditorView(editor: Editor): EditorView | null {
-	return (editor as unknown as { cm?: EditorView }).cm ?? null;
-}
+import { openAnnotationModal, showNotice } from "./annotate";
+import { ANNOTATION_DIR, isAnnotationPath } from "./annotation-types";
+import { AnnotationView, VIEW_TYPE_ANNOTATION } from "./annotation-view";
+import { getAnnotationPath } from "./annotation-writer";
+import { createHighlightExtension, dispatchRefreshHighlights } from "./highlight-editor";
+import { highlightPostProcessor } from "./highlight-reading";
+import { createHighlightStore } from "./highlight-store";
+import type { HighlightStore } from "./highlight-store";
+import { AnnotationSettingTab, normalizeAnnotationDirectory, storedSettings } from "./settings";
+
+const getEditorView = (editor: Editor & { readonly cm?: EditorView }): EditorView | null =>
+	editor.cm ?? null;
 
 export default class ReadingAnnotationPlugin extends Plugin {
 	annotationDirectory = ANNOTATION_DIR;
 	private store!: HighlightStore;
 
 	override async onload(): Promise<void> {
-		const data = await this.loadData();
-		this.annotationDirectory = normalizeAnnotationDirectory(data?.annotationDirectory);
+		const data = storedSettings.parse(await this.loadData());
+		this.annotationDirectory = normalizeAnnotationDirectory(data.annotationDirectory);
 		this.addSettingTab(new AnnotationSettingTab(this.app, this));
 
 		const getDirectory = () => this.annotationDirectory;
@@ -35,7 +29,7 @@ export default class ReadingAnnotationPlugin extends Plugin {
 		this.store = store;
 		this.registerView(
 			VIEW_TYPE_ANNOTATION,
-			(leaf) => new AnnotationView(leaf, store, getDirectory),
+			(leaf) => new AnnotationView(leaf, store, getDirectory)
 		);
 
 		this.registerMarkdownPostProcessor(highlightPostProcessor(store, getDirectory));
@@ -43,13 +37,19 @@ export default class ReadingAnnotationPlugin extends Plugin {
 
 		const dispatchToFile = (path: string): void => {
 			this.app.workspace.iterateAllLeaves((leaf) => {
-				if (!(leaf.view instanceof MarkdownView)) return;
+				if (!(leaf.view instanceof MarkdownView)) {
+					return;
+				}
 				const mdView = leaf.view;
-				if (mdView.file?.path !== path) return;
+				if (mdView.file?.path !== path) {
+					return;
+				}
 				// Refresh the editor decorations even while the editor is hidden
 				// behind reading mode, so switching back shows fresh highlights.
 				const cmView = getEditorView(mdView.editor);
-				if (cmView) dispatchRefreshHighlights(cmView);
+				if (cmView) {
+					dispatchRefreshHighlights(cmView);
+				}
 				// Reading mode is rendered by post-processors, which the CM
 				// dispatch does not re-run — re-render the preview as well.
 				if (mdView.getMode() === "preview") {
@@ -69,8 +69,10 @@ export default class ReadingAnnotationPlugin extends Plugin {
 		// panes and background notes stay in sync with what is on disk.
 		const refreshAffectedSources = (annotationPath: string): void => {
 			this.app.workspace.iterateAllLeaves((leaf) => {
-				if (!(leaf.view instanceof MarkdownView)) return;
-				const file = leaf.view.file;
+				if (!(leaf.view instanceof MarkdownView)) {
+					return;
+				}
+				const { file } = leaf.view;
 				if (file && getAnnotationPath(file.path, getDirectory()) === annotationPath) {
 					void store.refreshForPath(file.path);
 				}
@@ -81,17 +83,25 @@ export default class ReadingAnnotationPlugin extends Plugin {
 		// never matches a source note's annotation path, so skip it instead of
 		// scanning every open leaf on each unrelated vault event.
 		const onAnnotationFileChanged = (path: string): void => {
-			if (isAnnotationPath(path, getDirectory())) refreshAffectedSources(path);
+			if (isAnnotationPath(path, getDirectory())) {
+				refreshAffectedSources(path);
+			}
 		};
 
 		this.registerEvent(
-			this.app.vault.on("create", (file) => onAnnotationFileChanged(file.path)),
+			this.app.vault.on("create", (file) => {
+				onAnnotationFileChanged(file.path);
+			})
 		);
 		this.registerEvent(
-			this.app.vault.on("modify", (file) => onAnnotationFileChanged(file.path)),
+			this.app.vault.on("modify", (file) => {
+				onAnnotationFileChanged(file.path);
+			})
 		);
 		this.registerEvent(
-			this.app.vault.on("delete", (file) => onAnnotationFileChanged(file.path)),
+			this.app.vault.on("delete", (file) => {
+				onAnnotationFileChanged(file.path);
+			})
 		);
 		this.registerEvent(
 			this.app.vault.on("rename", (file, oldPath) => {
@@ -101,39 +111,43 @@ export default class ReadingAnnotationPlugin extends Plugin {
 				if (file instanceof TFile && !isAnnotationPath(file.path, getDirectory())) {
 					void store.refreshForPath(file.path);
 				}
-			}),
+			})
 		);
 
 		this.registerEvent(
 			this.app.workspace.on("active-leaf-change", () => {
 				const activeFile = this.app.workspace.getActiveFile();
-				if (!activeFile) return;
+				if (!activeFile) {
+					return;
+				}
 				void store.refreshForPath(activeFile.path);
-			}),
+			})
 		);
 
 		this.addCommand({
-			id: "open-annotation-panel",
-			name: "Open annotation panel",
 			callback: () => {
 				void this.activateView();
 			},
+			id: "open-annotation-panel",
+			name: "Open annotation panel",
 		});
 
 		this.addCommand({
-			id: "annotate",
-			name: "Annotate selection",
 			editorCallback: (editor: Editor, ctx: MarkdownView | MarkdownFileInfo) => {
 				if (ctx instanceof MarkdownView) {
 					openAnnotationModal(this.app, editor, ctx, getDirectory());
 				}
 			},
+			id: "annotate",
+			name: "Annotate selection",
 		});
 
 		this.registerEvent(
 			this.app.workspace.on("editor-menu", (menu, editor, view) => {
 				const selection = editor.getSelection();
-				if (!selection) return;
+				if (!selection) {
+					return;
+				}
 
 				menu.addItem((item) => {
 					item.setTitle("Annotate")
@@ -144,13 +158,15 @@ export default class ReadingAnnotationPlugin extends Plugin {
 							}
 						});
 				});
-			}),
+			})
 		);
 	}
 
-	async setAnnotationDirectory(value: unknown): Promise<void> {
+	async setAnnotationDirectory(value: string): Promise<void> {
 		const directory = normalizeAnnotationDirectory(value);
-		if (directory === this.annotationDirectory) return;
+		if (directory === this.annotationDirectory) {
+			return;
+		}
 
 		await this.saveData({ annotationDirectory: directory });
 		this.annotationDirectory = directory;
@@ -158,7 +174,9 @@ export default class ReadingAnnotationPlugin extends Plugin {
 		await this.refreshOpenNotes();
 
 		for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_ANNOTATION)) {
-			if (leaf.view instanceof AnnotationView) leaf.view.refresh();
+			if (leaf.view instanceof AnnotationView) {
+				leaf.view.refresh();
+			}
 		}
 	}
 
@@ -169,24 +187,26 @@ export default class ReadingAnnotationPlugin extends Plugin {
 				paths.add(leaf.view.file.path);
 			}
 		});
-		await Promise.all([...paths].map((path) => this.store.refreshForPath(path)));
+		await Promise.all(
+			[...paths].map(async (path) => {
+				await this.store.refreshForPath(path);
+			})
+		);
 	}
 
 	private async activateView(): Promise<void> {
 		const { workspace } = this.app;
 		const leaves = workspace.getLeavesOfType(VIEW_TYPE_ANNOTATION);
 
-		let leaf: WorkspaceLeaf;
-		if (leaves.length > 0) {
-			leaf = leaves[0]!;
-		} else {
+		let [leaf] = leaves;
+		if (!leaf) {
 			const rightLeaf = workspace.getRightLeaf(false);
 			if (!rightLeaf) {
-				new Notice("Could not open the annotation panel");
+				showNotice("Could not open the annotation panel");
 				return;
 			}
 			leaf = rightLeaf;
-			await leaf.setViewState({ type: VIEW_TYPE_ANNOTATION, active: true });
+			await leaf.setViewState({ active: true, type: VIEW_TYPE_ANNOTATION });
 		}
 
 		await workspace.revealLeaf(leaf);

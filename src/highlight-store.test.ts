@@ -1,18 +1,15 @@
-import { describe, expect, it } from "vitest";
-import { TFile, type Vault } from "obsidian";
-import { createHighlightStore } from "highlight-store";
+import { TFile } from "obsidian";
+import { describe, expect, it, vi } from "vitest";
 
-type RuntimeTFileConstructor = new (path: string) => TFile;
+import { createHighlightStore } from "./highlight-store";
 
-const RuntimeTFile = TFile as unknown as RuntimeTFileConstructor;
-
-function makeVault(content: string): Vault {
-	const file = new RuntimeTFile("annotation/Article.md");
+const makeVault = (content: string) => {
+	const file = Object.assign(new TFile(), { path: "annotation/Article.md" });
 	return {
+		cachedRead: vi.fn().mockResolvedValue(content),
 		getAbstractFileByPath: (path: string) => (path === file.path ? file : null),
-		cachedRead: async () => content,
-	} as unknown as Vault;
-}
+	};
+};
 
 describe("highlight-store", () => {
 	it("notifies listeners with the changed sourcePath", async () => {

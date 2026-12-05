@@ -1,13 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { isAnnotationPath } from "annotation-types";
+
+import { isAnnotationPath } from "./annotation-types";
 
 describe("isAnnotationPath", () => {
 	it("matches only files inside the configured folder", () => {
 		expect(isAnnotationPath("Reading/Annotations/Article.md", "Reading/Annotations")).toBe(
-			true,
+			true
 		);
 		expect(isAnnotationPath("Reading/Annotations-old/Article.md", "Reading/Annotations")).toBe(
-			false,
+			false
 		);
 		expect(isAnnotationPath("annotation/Article.md", "Reading/Annotations")).toBe(false);
 	});

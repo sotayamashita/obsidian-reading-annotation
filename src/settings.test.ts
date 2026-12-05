@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { normalizeAnnotationDirectory } from "settings";
+
+import { normalizeAnnotationDirectory } from "./settings";
 
 describe("annotation directory setting", () => {
 	it.each([undefined, null, "", "   "])("uses the existing default for %s", (value) => {
@@ -15,6 +16,6 @@ describe("annotation directory setting", () => {
 		"rejects an invalid directory: %s",
 		(path) => {
 			expect(() => normalizeAnnotationDirectory(path)).toThrow();
-		},
+		}
 	);
 });

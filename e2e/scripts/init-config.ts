@@ -1,8 +1,8 @@
 import { constants, copyFileSync, existsSync } from "node:fs";
-import { resolve } from "node:path";
+import path from "node:path";
 
-const configPath = resolve("e2e/config.json");
-const examplePath = resolve("e2e/config.example.json");
+const configPath = path.resolve("e2e/config.json");
+const examplePath = path.resolve("e2e/config.example.json");
 
 if (existsSync(configPath)) {
 	console.log(`Existing configuration preserved: ${configPath}`);

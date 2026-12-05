@@ -1,29 +1,32 @@
-import { TFile, TFolder, type Vault } from "obsidian";
-import { ANNOTATION_DIR, type AnnotationType } from "annotation-types";
+import { TFile, TFolder } from "obsidian";
+import type { Vault } from "obsidian";
+
+import { ANNOTATION_DIR } from "./annotation-types";
+import type { AnnotationType } from "./annotation-types";
 
 const BLOCK_ID_PREFIX = "ann-";
-export const BLOCK_ID_PATTERN = /\s\^(ann-[a-z0-9]+)$/;
-export const CALLOUT_HEADER_PATTERN = /^(>\s*)\[!(\w+)\].*/m;
+export const BLOCK_ID_PATTERN = /\s\^(?<id>ann-[a-z0-9]+)$/u;
+export const CALLOUT_HEADER_PATTERN = /^(?<prefix>>\s*)\[!(?:\w+)\].*/mu;
 
-export function generateBlockId(text: string): string {
+export const generateBlockId = (text: string): string => {
 	let hash = 0;
-	for (let i = 0; i < text.length; i++) {
-		const char = text.charCodeAt(i);
-		hash = (hash << 5) - hash + char;
-		hash |= 0;
+	for (let i = 0; i < text.length; i += 1) {
+		const char = text.charAt(i).codePointAt(0) ?? 0;
+		hash = Math.imul(hash, 31) + char;
+		hash = Math.imul(hash, 1);
 	}
 	return `${BLOCK_ID_PREFIX}${Math.abs(hash).toString(36)}`;
-}
+};
 
-const BLOCK_ID_SCAN_PATTERN = /\^(ann-[a-z0-9]+)/g;
+const BLOCK_ID_SCAN_PATTERN = /\^ann-[a-z0-9]+/gu;
 
-export function extractBlockIds(content: string): Set<string> {
+export const extractBlockIds = (content: string): Set<string> => {
 	const ids = new Set<string>();
-	for (const match of content.matchAll(BLOCK_ID_SCAN_PATTERN)) {
-		ids.add(match[1]!);
+	for (const token of content.match(BLOCK_ID_SCAN_PATTERN) ?? []) {
+		ids.add(token.slice(1));
 	}
 	return ids;
-}
+};
 
 /**
  * Make a block id unique within a file. generateBlockId hashes the quote text,
@@ -31,42 +34,45 @@ export function extractBlockIds(content: string): Set<string> {
  * which makes a single type change rewrite all of them and `#^id` deep links
  * ambiguous. When the base id is taken, append a base36 suffix until it is free.
  */
-export function ensureUniqueBlockId(baseId: string, existingIds: Set<string>): string {
-	if (!existingIds.has(baseId)) return baseId;
-	for (let n = 2; ; n++) {
-		const candidate = `${baseId}${n.toString(36)}`;
-		if (!existingIds.has(candidate)) return candidate;
+export const ensureUniqueBlockId = (baseId: string, existingIds: Set<string>): string => {
+	if (!existingIds.has(baseId)) {
+		return baseId;
 	}
-}
+	for (let n = 2; ; n += 1) {
+		const candidate = `${baseId}${n.toString(36)}`;
+		if (!existingIds.has(candidate)) {
+			return candidate;
+		}
+	}
+};
 
-export function extractAnnotationSource(content: string): string | null {
-	const match = content.match(/^source:\s*"\[\[([^\]]+)\]\]"/m);
-	return match ? match[1]! : null;
-}
+export const extractAnnotationSource = (content: string): string | null => {
+	const match = /^source:\s*"\[\[(?<source>[^\]]+)\]\]"/mu.exec(content);
+	return match?.groups?.["source"] ?? null;
+};
 
-export function getAnnotationPath(sourcePath: string, directory = ANNOTATION_DIR): string {
+export const getAnnotationPath = (sourcePath: string, directory = ANNOTATION_DIR): string => {
 	const fileName = sourcePath.split("/").pop() ?? sourcePath;
 	return `${directory}/${fileName}`;
-}
+};
 
-export function toBlockquote(text: string): string {
-	return text
+export const toBlockquote = (text: string): string =>
+	text
 		.split("\n")
 		.map((line) => `> ${line}`)
 		.join("\n");
-}
 
-export function formatEntry(
+export const formatEntry = (
 	selectedText: string,
 	annotationType: AnnotationType,
 	comment: string,
-	blockId: string = generateBlockId(selectedText),
-): string {
+	blockId: string = generateBlockId(selectedText)
+): string => {
 	const quotedLines = toBlockquote(selectedText).split("\n");
 	// Attach the block id to the last non-empty quote line. A selection that
 	// ends in a newline yields a trailing "> " line, and a block ref on a blank
 	// line is not a valid Obsidian block-reference target — so drop those first.
-	while (quotedLines.length > 1 && quotedLines[quotedLines.length - 1] === "> ") {
+	while (quotedLines.length > 1 && quotedLines.slice(-1).includes("> ")) {
 		quotedLines.pop();
 	}
 	const lastIdx = quotedLines.length - 1;
@@ -77,48 +83,50 @@ export function formatEntry(
 	const calloutBody = comment.trim() === "" ? ">" : toBlockquote(comment);
 
 	return `${withBlockId}\n\n${calloutHeader}\n${calloutBody}`;
-}
+};
 
-export function formatFrontmatter(sourcePath: string): string {
-	const sourceWithoutExt = sourcePath.replace(/\.md$/, "");
+export const formatFrontmatter = (sourcePath: string): string => {
+	const sourceWithoutExt = sourcePath.replace(/\.md$/u, "");
 	const date = new Date().toISOString().slice(0, 10);
 	return `---\nsource: "[[${sourceWithoutExt}]]"\ndate: ${date}\ntype: reading-annotation\n---`;
-}
+};
 
-async function appendUniqueEntry(
-	vault: Vault,
+type AnnotationVault = Pick<Vault, "getAbstractFileByPath" | "process" | "create" | "createFolder">;
+
+const appendUniqueEntry = async (
+	vault: AnnotationVault,
 	file: TFile,
 	sourcePath: string,
 	selectedText: string,
 	annotationType: AnnotationType,
-	comment: string,
-): Promise<void> {
+	comment: string
+): Promise<void> => {
 	await vault.process(file, (existingContent) => {
 		const owner = extractAnnotationSource(existingContent);
-		const current = sourcePath.replace(/\.md$/, "");
+		const current = sourcePath.replace(/\.md$/u, "");
 		if (owner !== null && owner !== current) {
 			throw new Error(
 				`Annotation file "${file.path}" already belongs to a different note ("${owner}"). ` +
-					`Rename one of the same-named notes to annotate this one.`,
+					`Rename one of the same-named notes to annotate this one.`
 			);
 		}
 		const blockId = ensureUniqueBlockId(
 			generateBlockId(selectedText),
-			extractBlockIds(existingContent),
+			extractBlockIds(existingContent)
 		);
 		const entry = formatEntry(selectedText, annotationType, comment, blockId);
 		return `${existingContent}\n\n---\n\n${entry}`;
 	});
-}
+};
 
-export async function writeAnnotation(
-	vault: Vault,
+export const writeAnnotation = async (
+	vault: AnnotationVault,
 	sourcePath: string,
 	selectedText: string,
 	annotationType: AnnotationType,
 	comment: string,
-	directory = ANNOTATION_DIR,
-): Promise<void> {
+	directory = ANNOTATION_DIR
+): Promise<void> => {
 	const annotationPath = getAnnotationPath(sourcePath, directory);
 	const existing = vault.getAbstractFileByPath(annotationPath);
 
@@ -131,7 +139,9 @@ export async function writeAnnotation(
 		try {
 			await vault.createFolder(directory);
 		} catch (error) {
-			if (!(vault.getAbstractFileByPath(directory) instanceof TFolder)) throw error;
+			if (!(vault.getAbstractFileByPath(directory) instanceof TFolder)) {
+				throw error;
+			}
 		}
 	}
 
@@ -146,4 +156,4 @@ export async function writeAnnotation(
 			throw error;
 		}
 	}
-}
+};

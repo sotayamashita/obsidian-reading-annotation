@@ -1,27 +1,31 @@
-import { type App, type Editor, type MarkdownView, Notice } from "obsidian";
-import { AnnotationModal } from "annotation-modal";
-import { ANNOTATION_DIR } from "annotation-types";
-import { writeAnnotation } from "annotation-writer";
+import { Notice } from "obsidian";
+import type { App, Editor, MarkdownView } from "obsidian";
+
+import { AnnotationModal } from "./annotation-modal";
+import { ANNOTATION_DIR } from "./annotation-types";
+import { writeAnnotation } from "./annotation-writer";
+
+export const showNotice = (message: string) => new Notice(message);
 
 /**
  * Open the annotation modal for the current selection and persist the result.
  * Lives outside main.ts so the plugin entry point stays focused on lifecycle.
  */
-export function openAnnotationModal(
+export const openAnnotationModal = (
 	app: App,
 	editor: Editor,
 	view: MarkdownView,
-	directory = ANNOTATION_DIR,
-): void {
+	directory = ANNOTATION_DIR
+): void => {
 	const selection = editor.getSelection();
 	if (!selection) {
-		new Notice("Select text to annotate");
+		showNotice("Select text to annotate");
 		return;
 	}
 
-	const file = view.file;
+	const { file } = view;
 	if (!file) {
-		new Notice("No active file");
+		showNotice("No active file");
 		return;
 	}
 
@@ -33,13 +37,13 @@ export function openAnnotationModal(
 				selection,
 				annotationType,
 				comment,
-				directory,
+				directory
 			);
-			new Notice("Annotation saved");
+			showNotice("Annotation saved");
 		} catch (error) {
 			console.error("Reading Annotation:", error);
-			new Notice(error instanceof Error ? error.message : "Failed to save annotation");
+			showNotice(error instanceof Error ? error.message : "Failed to save annotation");
 		}
 	});
 	modal.open();
-}
+};

@@ -1,18 +1,12 @@
-import {
-	Component,
-	debounce,
-	ItemView,
-	MarkdownRenderer,
-	Menu,
-	setIcon,
-	TFile,
-	type WorkspaceLeaf,
-} from "obsidian";
-import { renderHeader } from "annotation-header";
-import { ANNOTATION_DIR, ANNOTATION_TYPES } from "annotation-types";
-import { replaceAnnotationType } from "annotation-updater";
-import { getAnnotationPath } from "annotation-writer";
-import type { HighlightStore } from "highlight-store";
+import { Component, debounce, ItemView, MarkdownRenderer, Menu, setIcon, TFile } from "obsidian";
+import type { WorkspaceLeaf } from "obsidian";
+
+import { renderHeader } from "./annotation-header";
+import type { AnnotationEntry } from "./annotation-parser";
+import { ANNOTATION_DIR, ANNOTATION_TYPES } from "./annotation-types";
+import { replaceAnnotationType } from "./annotation-updater";
+import { getAnnotationPath } from "./annotation-writer";
+import type { HighlightStore } from "./highlight-store";
 
 export const VIEW_TYPE_ANNOTATION = "reading-annotation-view";
 
@@ -26,35 +20,43 @@ const SENTENCE_BOUNDARIES = ["。", ". "];
  * Single `*` is left alone because it collides with list markers and is
  * harder to disambiguate; we only handle the common bold case.
  */
-function closeDanglingBold(text: string): string {
-	const matches = text.match(/\*\*/g);
-	if (matches && matches.length % 2 === 1) return text + "**";
+const closeDanglingBold = (text: string): string => {
+	const matches = text.match(/\*\*/gu);
+	if (matches && matches.length % 2 === 1) {
+		return `${text}**`;
+	}
 	return text;
-}
+};
 
 /**
  * Truncate a quote at the latest sentence boundary that still fits within
  * `limit` characters, so we don't chop mid-sentence. Falls back to a hard
  * character cut when no boundary exists before the limit.
  */
-export function truncateQuote(quote: string, limit: number): string {
-	if (quote.length <= limit) return quote;
+export const truncateQuote = (quote: string, limit: number): string => {
+	if (quote.length <= limit) {
+		return quote;
+	}
 
 	let cut = -1;
 	for (const boundary of SENTENCE_BOUNDARIES) {
 		const window = quote.slice(0, limit + 1);
 		const idx = window.lastIndexOf(boundary);
-		if (idx >= 0) {
+		if (idx !== -1) {
 			const end = idx + boundary.length;
-			if (end > cut) cut = end;
+			if (end > cut) {
+				cut = end;
+			}
 		}
 	}
 
 	const sliced = cut > 0 ? quote.slice(0, cut) : quote.slice(0, limit);
-	return closeDanglingBold(sliced.trimEnd()) + "…";
-}
+	return `${closeDanglingBold(sliced.replace(/\s+$/u, ""))}…`;
+};
 
 export class AnnotationView extends ItemView {
+	private readonly store: HighlightStore;
+	private readonly getDirectory: () => string;
 	private lastFilePath: string | null = null;
 	private pendingFlashBlockId: string | null = null;
 	private renderComponent: Component | null = null;
@@ -62,24 +64,25 @@ export class AnnotationView extends ItemView {
 		this.refresh();
 	}, DEBOUNCE_MS);
 
-	constructor(
-		leaf: WorkspaceLeaf,
-		private readonly store: HighlightStore,
-		private readonly getDirectory = () => ANNOTATION_DIR,
-	) {
+	constructor(leaf: WorkspaceLeaf, store: HighlightStore, getDirectory = () => ANNOTATION_DIR) {
 		super(leaf);
+		this.store = store;
+		this.getDirectory = getDirectory;
 	}
 
+	private readonly title = "Annotations";
+	override icon = "message-square";
+	readonly type = VIEW_TYPE_ANNOTATION;
 	override getViewType(): string {
-		return VIEW_TYPE_ANNOTATION;
+		return this.type;
 	}
 
 	override getDisplayText(): string {
-		return "Annotations";
+		return this.title;
 	}
 
 	override getIcon(): string {
-		return "message-square";
+		return this.icon;
 	}
 
 	override async onOpen(): Promise<void> {
@@ -87,8 +90,10 @@ export class AnnotationView extends ItemView {
 		this.registerEvent(
 			this.app.workspace.on("active-leaf-change", () => {
 				const newPath = this.app.workspace.getActiveFile()?.path ?? null;
-				if (newPath !== this.lastFilePath) this.refresh();
-			}),
+				if (newPath !== this.lastFilePath) {
+					this.refresh();
+				}
+			})
 		);
 		// Re-render when the store's entries for the active file change, instead
 		// of re-reading and re-parsing the annotation file ourselves.
@@ -97,14 +102,16 @@ export class AnnotationView extends ItemView {
 				if (sourcePath === this.app.workspace.getActiveFile()?.path) {
 					this.debouncedRefresh();
 				}
-			}),
+			})
 		);
+		await super.onOpen();
 		this.refresh();
 	}
 
 	override async onClose(): Promise<void> {
 		this.debouncedRefresh.cancel();
 		this.contentEl.empty();
+		await super.onClose();
 	}
 
 	refresh(): void {
@@ -112,6 +119,7 @@ export class AnnotationView extends ItemView {
 		// Unload the markdown child components from the previous render; empty()
 		// only clears the DOM and would otherwise leak one Component per refresh.
 		if (this.renderComponent) {
+			// oxlint-disable-next-line unicorn/prefer-dom-node-remove -- Obsidian Component.removeChild unloads the child and detaches it from its lifecycle owner.
 			this.removeChild(this.renderComponent);
 			this.renderComponent = null;
 		}
@@ -121,8 +129,8 @@ export class AnnotationView extends ItemView {
 		if (!activeFile) {
 			this.lastFilePath = null;
 			container.createEl("p", {
-				text: "No active file",
 				cls: "reading-annotation-empty",
+				text: "No active file",
 			});
 			return;
 		}
@@ -132,8 +140,8 @@ export class AnnotationView extends ItemView {
 
 		if (entries.length === 0) {
 			container.createEl("p", {
-				text: "No annotations for this file",
 				cls: "reading-annotation-empty",
+				text: "No annotations for this file",
 			});
 			return;
 		}
@@ -157,88 +165,93 @@ export class AnnotationView extends ItemView {
 		this.renderComponent = renderComponent;
 
 		for (const entry of entries) {
-			const cardClasses = [
-				"reading-annotation-card",
-				`reading-annotation-card-${entry.type}`,
-			];
-			if (entry.blockId && entry.blockId === this.pendingFlashBlockId) {
-				cardClasses.push("reading-annotation-card-flash");
-				this.pendingFlashBlockId = null;
-			}
-			const card = list.createDiv({ cls: cardClasses.join(" ") });
+			this.renderCard(list, entry, editableFile, annotationPath, renderComponent);
+		}
+	}
 
-			const cardHeader = card.createDiv({ cls: "reading-annotation-card-header" });
+	private renderCard(
+		list: HTMLElement,
+		entry: AnnotationEntry,
+		editableFile: TFile | null,
+		annotationPath: string,
+		renderComponent: Component
+	): void {
+		const cardClasses = ["reading-annotation-card", `reading-annotation-card-${entry.type}`];
+		if (entry.blockId && entry.blockId === this.pendingFlashBlockId) {
+			cardClasses.push("reading-annotation-card-flash");
+			this.pendingFlashBlockId = null;
+		}
+		const card = list.createDiv({ cls: cardClasses.join(" ") });
 
-			const badgeClasses = [
-				"reading-annotation-badge",
-				`reading-annotation-badge-${entry.type}`,
-			];
-			if (entry.blockId && editableFile) {
-				badgeClasses.push("reading-annotation-badge-interactive");
-			}
-			const typeLabel =
-				ANNOTATION_TYPES.find((t) => t.id === entry.type)?.label ?? entry.type;
-			const badge = cardHeader.createEl("span", {
-				text: typeLabel,
-				cls: badgeClasses.join(" "),
-			});
+		const cardHeader = card.createDiv({ cls: "reading-annotation-card-header" });
 
-			if (entry.blockId && editableFile) {
-				badge.setAttribute("role", "button");
-				badge.setAttribute("aria-label", "Change annotation type");
-				badge.addEventListener("click", (e) => {
-					const menu = new Menu();
-					for (const t of ANNOTATION_TYPES) {
-						if (t.id === entry.type) continue;
-						menu.addItem((item) => {
-							item.setTitle(t.label)
-								.setIcon(t.icon)
-								.onClick(() => {
-									this.pendingFlashBlockId = entry.blockId;
-									void this.app.vault.process(editableFile, (data) =>
-										replaceAnnotationType(data, entry.blockId, t.id),
-									);
-								});
-						});
+		const badgeClasses = ["reading-annotation-badge", `reading-annotation-badge-${entry.type}`];
+		if (entry.blockId && editableFile) {
+			badgeClasses.push("reading-annotation-badge-interactive");
+		}
+		const typeLabel = ANNOTATION_TYPES.find((t) => t.id === entry.type)?.label ?? entry.type;
+		const badge = cardHeader.createEl("span", {
+			cls: badgeClasses.join(" "),
+			text: typeLabel,
+		});
+
+		if (entry.blockId && editableFile) {
+			badge.setAttribute("role", "button");
+			badge.setAttribute("aria-label", "Change annotation type");
+			badge.addEventListener("click", (e) => {
+				const menu = new Menu();
+				for (const t of ANNOTATION_TYPES) {
+					if (t.id === entry.type) {
+						continue;
 					}
-					menu.showAtMouseEvent(e);
-				});
-			}
+					menu.addItem((item) => {
+						item.setTitle(t.label)
+							.setIcon(t.icon)
+							.onClick(() => {
+								this.pendingFlashBlockId = entry.blockId;
+								void this.app.vault.process(editableFile, (data) =>
+									replaceAnnotationType(data, entry.blockId, t.id)
+								);
+							});
+					});
+				}
+				menu.showAtMouseEvent(e);
+			});
+		}
 
-			if (entry.blockId) {
-				const linkBtn = cardHeader.createEl("button", {
-					cls: "reading-annotation-card-link clickable-icon",
-					attr: { "aria-label": "Open in annotation file" },
-				});
-				setIcon(linkBtn, "external-link");
-				linkBtn.addEventListener("click", () => {
-					void this.app.workspace.openLinkText(`${annotationPath}#^${entry.blockId}`, "");
-				});
-			}
+		if (entry.blockId) {
+			const linkBtn = cardHeader.createEl("button", {
+				attr: { "aria-label": "Open in annotation file" },
+				cls: "reading-annotation-card-link clickable-icon",
+			});
+			setIcon(linkBtn, "external-link");
+			linkBtn.addEventListener("click", () => {
+				void this.app.workspace.openLinkText(`${annotationPath}#^${entry.blockId}`, "");
+			});
+		}
 
-			const quoteEl = card.createEl("blockquote", {
-				cls: "reading-annotation-quote",
+		const quoteEl = card.createEl("blockquote", {
+			cls: "reading-annotation-quote",
+		});
+		void MarkdownRenderer.render(
+			this.app,
+			truncateQuote(entry.quote, 150),
+			quoteEl,
+			annotationPath,
+			renderComponent
+		);
+
+		if (entry.comment) {
+			const commentEl = card.createDiv({
+				cls: "reading-annotation-comment",
 			});
 			void MarkdownRenderer.render(
 				this.app,
-				truncateQuote(entry.quote, 150),
-				quoteEl,
+				entry.comment,
+				commentEl,
 				annotationPath,
-				renderComponent,
+				renderComponent
 			);
-
-			if (entry.comment) {
-				const commentEl = card.createDiv({
-					cls: "reading-annotation-comment",
-				});
-				void MarkdownRenderer.render(
-					this.app,
-					entry.comment,
-					commentEl,
-					annotationPath,
-					renderComponent,
-				);
-			}
 		}
 	}
 }

@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
 import { TFile, TFolder } from "obsidian";
+import { describe, expect, it, vi } from "vitest";
+
 import {
 	getAnnotationPath,
 	toBlockquote,
@@ -10,7 +11,50 @@ import {
 	extractBlockIds,
 	extractAnnotationSource,
 	writeAnnotation,
-} from "annotation-writer";
+} from "./annotation-writer";
+
+const makeFile = (path: string) => Object.assign(new TFile(), { path });
+
+const makeVault = (initial: Record<string, string> = {}) => {
+	const files = new Map(Object.entries(initial));
+	const folders = new Set<string>();
+	const vault = {
+		create: async (p: string, data: string) => {
+			await Promise.resolve();
+			if (files.has(p)) {
+				throw new Error("exists");
+			}
+			files.set(p, data);
+			return makeFile(p);
+		},
+		createFolder: async (p: string) => {
+			await Promise.resolve();
+			if (folders.has(p)) {
+				throw new Error("folder exists");
+			}
+			folders.add(p);
+			return new TFolder();
+		},
+		files,
+		getAbstractFileByPath: (p: string) => {
+			if (folders.has(p)) {
+				return new TFolder();
+			}
+			return files.has(p) ? makeFile(p) : null;
+		},
+		process: async (file: TFile, update: (content: string) => string) => {
+			await Promise.resolve();
+			const current = files.get(file.path);
+			if (current === undefined) {
+				throw new Error("missing file");
+			}
+			const result = update(current);
+			files.set(file.path, result);
+			return result;
+		},
+	};
+	return vault;
+};
 
 describe("getAnnotationPath", () => {
 	it("extracts filename and places in annotation/", () => {
@@ -41,7 +85,7 @@ describe("toBlockquote", () => {
 });
 
 describe("formatEntry", () => {
-	const surprise = { id: "surprise", label: "驚き", icon: "lightbulb" };
+	const surprise = { icon: "lightbulb", id: "surprise", label: "驚き" };
 
 	it("formats quote with block ID and comment", () => {
 		const result = formatEntry("selected text", surprise, "my comment");
@@ -87,7 +131,7 @@ describe("generateBlockId", () => {
 
 	it("returns an ID starting with 'ann-'", () => {
 		const id = generateBlockId("test");
-		expect(id).toMatch(/^ann-[a-z0-9]+$/);
+		expect(id).toMatch(/^ann-[a-z0-9]+$/u);
 	});
 });
 
@@ -104,12 +148,12 @@ describe("formatFrontmatter", () => {
 
 	it("includes date in YYYY-MM-DD format", () => {
 		const result = formatFrontmatter("40-raw/Article.md");
-		expect(result).toMatch(/date: \d{4}-\d{2}-\d{2}/);
+		expect(result).toMatch(/date: \d{4}-\d{2}-\d{2}/u);
 	});
 
 	it("wraps in frontmatter delimiters", () => {
 		const result = formatFrontmatter("40-raw/Article.md");
-		expect(result).toMatch(/^---\n[\s\S]*\n---$/);
+		expect(result).toMatch(/^---\n[\s\S]*\n---$/u);
 	});
 });
 
@@ -121,14 +165,14 @@ describe("ensureUniqueBlockId", () => {
 	it("appends a suffix when the base id is already taken", () => {
 		const id = ensureUniqueBlockId("ann-1a", new Set(["ann-1a"]));
 		expect(id).not.toBe("ann-1a");
-		expect(id).toMatch(/^ann-[a-z0-9]+$/);
+		expect(id).toMatch(/^ann-[a-z0-9]+$/u);
 	});
 
 	it("skips taken suffixes until it finds a free id", () => {
 		const taken = new Set(["ann-1a", "ann-1a2", "ann-1a3"]);
 		const id = ensureUniqueBlockId("ann-1a", taken);
 		expect(taken.has(id)).toBe(false);
-		expect(id).toMatch(/^ann-[a-z0-9]+$/);
+		expect(id).toMatch(/^ann-[a-z0-9]+$/u);
 	});
 });
 
@@ -155,57 +199,18 @@ describe("extractAnnotationSource", () => {
 });
 
 describe("writeAnnotation", () => {
-	const surprise = { id: "surprise", label: "驚き", icon: "lightbulb" };
-
-	// The mock TFile takes a path; the real obsidian type declares a 0-arg
-	// constructor, so cast to construct a real mock instance (instanceof must
-	// still hold for writeAnnotation's TFile check).
-	const makeFile = (p: string): TFile =>
-		new (TFile as unknown as { new (path: string): TFile })(p);
-
-	function makeVault(initial: Record<string, string> = {}) {
-		const files = new Map(Object.entries(initial));
-		const folders = new Set<string>();
-		const vault = {
-			files,
-			getAbstractFileByPath: (p: string) => {
-				if (folders.has(p)) return new TFolder();
-				return files.has(p) ? makeFile(p) : null;
-			},
-			process: async (file: TFile, update: (content: string) => string) => {
-				const result = update(files.get(file.path)!);
-				files.set(file.path, result);
-				return result;
-			},
-			create: async (p: string, data: string) => {
-				if (files.has(p)) throw new Error("exists");
-				files.set(p, data);
-			},
-			createFolder: async (p: string) => {
-				if (folders.has(p)) throw new Error("folder exists");
-				folders.add(p);
-			},
-		};
-		return vault;
-	}
+	const surprise = { icon: "lightbulb", id: "surprise", label: "驚き" };
 
 	it("creates and appends annotations in a custom nested folder", async () => {
 		const vault = makeVault();
+		await writeAnnotation(vault, "40-raw/A.md", "first", surprise, "c1", "Reading/Annotations");
 		await writeAnnotation(
-			vault as never,
-			"40-raw/A.md",
-			"first",
-			surprise,
-			"c1",
-			"Reading/Annotations",
-		);
-		await writeAnnotation(
-			vault as never,
+			vault,
 			"40-raw/A.md",
 			"second",
 			surprise,
 			"c2",
-			"Reading/Annotations",
+			"Reading/Annotations"
 		);
 
 		expect(vault.files.get("Reading/Annotations/A.md")).toContain("first");
@@ -216,15 +221,17 @@ describe("writeAnnotation", () => {
 	it("preserves each comment and gives identical concurrent selections distinct block ids", async () => {
 		const vault = makeVault();
 		await Promise.all(
-			["first", "second", "third"].map((comment) =>
-				writeAnnotation(vault as never, "40-raw/A.md", "same text", surprise, comment),
-			),
+			["first", "second", "third"].map(async (comment) => {
+				await writeAnnotation(vault, "40-raw/A.md", "same text", surprise, comment);
+			})
 		);
-		const content = vault.files.get("annotation/A.md")!;
+		const content = vault.files.get("annotation/A.md") ?? "";
 		for (const comment of ["first", "second", "third"]) {
 			expect(content).toContain(`> ${comment}`);
 		}
-		const ids = [...content.matchAll(/^> same text \^(ann-[a-z0-9]+)$/gm)].map((m) => m[1]);
+		const ids = [...content.matchAll(/^> same text \^(?<id>ann-[a-z0-9]+)$/gmu)].map(
+			(m) => m.groups?.["id"]
+		);
 		expect(ids).toHaveLength(3);
 		expect(new Set(ids).size).toBe(3);
 	});
@@ -232,12 +239,8 @@ describe("writeAnnotation", () => {
 	it.each(["createFolder", "create"] as const)("propagates a %s failure", async (method) => {
 		const vault = makeVault();
 		const error = new Error("permission denied");
-		vault[method] = async () => {
-			throw error;
-		};
-		await expect(writeAnnotation(vault as never, "A.md", "q", surprise, "")).rejects.toBe(
-			error,
-		);
+		vi.spyOn(vault, method).mockRejectedValue(error);
+		await expect(writeAnnotation(vault, "A.md", "q", surprise, "")).rejects.toBe(error);
 		expect(vault.files.size).toBe(0);
 	});
 
@@ -246,10 +249,10 @@ describe("writeAnnotation", () => {
 			"annotation/A.md":
 				'---\nsource: "[[40-raw/A]]"\ntype: reading-annotation\n---\n\n> q ^ann-1\n\n> [!surprise] 驚き\n>',
 		});
-		await writeAnnotation(vault as never, "40-raw/A.md", "new text", surprise, "c");
-		const content = vault.files.get("annotation/A.md")!;
+		await writeAnnotation(vault, "40-raw/A.md", "new text", surprise, "c");
+		const content = vault.files.get("annotation/A.md") ?? "";
 		expect(content).toContain("new text");
-		expect([...content.matchAll(/\^(ann-[a-z0-9]+)/g)]).toHaveLength(2);
+		expect([...content.matchAll(/\^(?<id>ann-[a-z0-9]+)/gu)]).toHaveLength(2);
 	});
 
 	it("refuses to write into an annotation file owned by a different note", async () => {
@@ -258,7 +261,7 @@ describe("writeAnnotation", () => {
 				'---\nsource: "[[40-raw/A]]"\ntype: reading-annotation\n---\n\n> q ^ann-1\n\n> [!surprise] 驚き\n>',
 		});
 		await expect(
-			writeAnnotation(vault as never, "90-archive/A.md", "new text", surprise, "c"),
-		).rejects.toThrow(/different|belongs/);
+			writeAnnotation(vault, "90-archive/A.md", "new text", surprise, "c")
+		).rejects.toThrow(/different|belongs/u);
 	});
 });

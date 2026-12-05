@@ -1,4 +1,4 @@
-import { BLOCK_ID_PATTERN } from "annotation-writer";
+import { BLOCK_ID_PATTERN } from "./annotation-writer";
 
 export interface AnnotationEntry {
 	quote: string;
@@ -7,78 +7,63 @@ export interface AnnotationEntry {
 	blockId: string;
 }
 
-export function parseBlockquoteLine(line: string): string | null {
-	if (line.startsWith("> ")) return line.slice(2);
-	if (line === ">") return "";
-	return null;
-}
-
-export function parseAnnotationFile(content: string): AnnotationEntry[] {
-	// Normalize CRLF so all downstream "\n" logic works regardless of how the
-	// file was saved (e.g. edited on Windows), otherwise the frontmatter regex
-	// below fails to match and every annotation silently disappears.
-	const normalized = content.replace(/\r\n/g, "\n");
-	const bodyMatch = normalized.match(/^---\n[\s\S]*?\n---\n([\s\S]*)$/);
-	if (!bodyMatch) return [];
-	const body = bodyMatch[1]!;
-
-	const blocks = body.split(/\n---\n/).filter((b) => /^>/m.test(b));
-	const entries: AnnotationEntry[] = [];
-
-	for (const block of blocks) {
-		const lines = block.trim().split("\n");
-		const quoteLines: string[] = [];
-		let type = "";
-		let blockId = "";
-		const commentLines: string[] = [];
-		// A block reads "quote lines (the last carrying the ^block-id) → blank
-		// line → callout header → comment lines". Tracking the section keeps a
-		// quote that itself starts with "[!word]" from being read as the header.
-		let phase: "quote" | "header" | "comment" = "quote";
-
-		for (const line of lines) {
-			if (line.trim() === "") {
-				if (phase === "quote") phase = "header";
-				continue;
-			}
-
-			const parsed = parseBlockquoteLine(line);
-			if (parsed === null) continue;
-
-			if (phase === "comment") {
-				commentLines.push(parsed);
-				continue;
-			}
-
-			if (phase === "quote") {
-				const blockIdMatch = parsed.match(BLOCK_ID_PATTERN);
-				if (blockIdMatch) {
-					blockId = blockIdMatch[1]!;
-					quoteLines.push(parsed.replace(BLOCK_ID_PATTERN, ""));
-					phase = "header";
-				} else {
-					quoteLines.push(parsed);
-				}
-				continue;
-			}
-
-			// phase === "header": the first "> [!type]" line is the callout header.
-			const calloutMatch = parsed.match(/^\s*\[!(\w+)\].*$/);
-			if (calloutMatch) {
-				type = calloutMatch[1]!;
-				phase = "comment";
-			} else {
-				quoteLines.push(parsed);
-			}
-		}
-
-		entries.push({
-			quote: quoteLines.join("\n").trim(),
-			type,
-			comment: commentLines.join("\n").trim(),
-			blockId,
-		});
+export const parseBlockquoteLine = (line: string): string | null => {
+	if (line.startsWith("> ")) {
+		return line.slice(2);
 	}
+	return line === ">" ? "" : null;
+};
 
-	return entries;
-}
+const parseBlock = (block: string): AnnotationEntry => {
+	const lines = block.trim().split("\n");
+	const quote: string[] = [];
+	let blockId = "";
+	let index = 0;
+	for (const line of lines) {
+		index += 1;
+		if (line.trim() === "") {
+			break;
+		}
+		const text = parseBlockquoteLine(line);
+		if (text === null) {
+			continue;
+		}
+		const match = text.match(BLOCK_ID_PATTERN);
+		quote.push(match ? text.slice(0, match.index) : text);
+		if (match) {
+			blockId = match.groups?.["id"] ?? "";
+			break;
+		}
+	}
+	const rest = lines
+		.slice(index)
+		.map(parseBlockquoteLine)
+		.filter((line) => line !== null);
+	const header = /^\s*\[!(?<type>\w+)\]/u;
+	const headerIndex = rest.findIndex((line) => header.test(line));
+	const trailingQuote = headerIndex === -1 ? rest : rest.slice(0, headerIndex);
+	return {
+		blockId,
+		comment:
+			headerIndex === -1
+				? ""
+				: rest
+						.slice(headerIndex + 1)
+						.join("\n")
+						.trim(),
+		quote: [...quote, ...trailingQuote].join("\n").trim(),
+		type: rest[headerIndex]?.match(header)?.groups?.["type"] ?? "",
+	};
+};
+
+export const parseAnnotationFile = (content: string): AnnotationEntry[] => {
+	const normalized = content.split("\r\n").join("\n");
+	const body = /^---\n[\s\S]*?\n---\n(?<body>[\s\S]*)$/u.exec(normalized)?.groups?.["body"];
+	if (body === undefined) {
+		return [];
+	}
+	return body
+		.split(/\n---\n/u)
+		.filter((block) => /^>/mu.test(block))
+		.map(parseBlock);
+};

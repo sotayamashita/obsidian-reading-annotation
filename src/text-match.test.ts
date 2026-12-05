@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { mapNormalizedRange, normalizeWhitespace } from "text-match";
+
+import { mapNormalizedRange, normalizeWhitespace } from "./text-match";
 
 describe("mapNormalizedRange", () => {
 	it("maps positions correctly when text has no whitespace", () => {

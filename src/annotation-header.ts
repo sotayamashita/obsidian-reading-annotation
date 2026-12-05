@@ -1,30 +1,30 @@
 import { setIcon } from "obsidian";
 
 export interface HeaderContainer {
-	createEl(
-		tag: string,
+	createEl: (
+		tag: keyof HTMLElementTagNameMap,
 		opts?: {
 			text?: string;
 			cls?: string;
 			attr?: Record<string, string>;
-		},
-	): HTMLElement;
+		}
+	) => HTMLElement;
 }
 
-export function renderHeader(
+export const renderHeader = (
 	container: HeaderContainer,
 	count: number,
-	onOpenFile: () => void,
-): void {
+	onOpenFile: () => void
+): void => {
 	container.createEl("div", {
-		text: `Annotations (${count})`,
 		cls: "reading-annotation-header-title",
+		text: `Annotations (${count})`,
 	});
 
 	const btn = container.createEl("button", {
-		cls: "reading-annotation-open-file clickable-icon",
 		attr: { "aria-label": "Open annotation file" },
+		cls: "reading-annotation-open-file clickable-icon",
 	});
 	setIcon(btn, "external-link");
 	btn.addEventListener("click", onOpenFile);
-}
+};

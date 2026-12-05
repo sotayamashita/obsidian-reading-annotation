@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { truncateQuote } from "annotation-view";
+
+import { truncateQuote } from "./annotation-view";
 
 describe("truncateQuote", () => {
 	it("returns the quote unchanged when under the limit", () => {
@@ -21,7 +22,7 @@ describe("truncateQuote", () => {
 	it("falls back to hard cut when no sentence boundary exists before the limit", () => {
 		const q = "a".repeat(200);
 		const result = truncateQuote(q, 50);
-		expect(result).toBe("a".repeat(50) + "…");
+		expect(result).toBe(`${"a".repeat(50)}…`);
 	});
 
 	it("prefers the latest boundary that still fits", () => {
@@ -33,16 +34,16 @@ describe("truncateQuote", () => {
 	it("closes dangling bold marker when the cut lands mid-emphasis", () => {
 		const q = "これは **とても重要な ".repeat(20);
 		const result = truncateQuote(q, 15);
-		const withoutEllipsis = result.replace(/…$/, "");
-		const markers = withoutEllipsis.match(/\*\*/g) ?? [];
+		const withoutEllipsis = result.replace(/…$/u, "");
+		const markers = withoutEllipsis.match(/\*\*/gu) ?? [];
 		expect(markers.length % 2).toBe(0);
 	});
 
 	it("leaves paired bold markers alone", () => {
-		const q = "前置き **強調** です。" + "x".repeat(200);
+		const q = `前置き **強調** です。${"x".repeat(200)}`;
 		const result = truncateQuote(q, 30);
-		const withoutEllipsis = result.replace(/…$/, "");
-		const markers = withoutEllipsis.match(/\*\*/g) ?? [];
+		const withoutEllipsis = result.replace(/…$/u, "");
+		const markers = withoutEllipsis.match(/\*\*/gu) ?? [];
 		expect(markers.length % 2).toBe(0);
 	});
 });

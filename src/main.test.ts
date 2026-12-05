@@ -1,27 +1,50 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { type App, MarkdownView, type PluginManifest, TFile } from "obsidian";
-import { createHighlightExtension, dispatchRefreshHighlights } from "highlight-editor";
+// @vitest-environment jsdom
+import { EditorView } from "@codemirror/view";
+import { App, MarkdownView, TFile, WorkspaceLeaf } from "obsidian";
+import type { MarkdownPostProcessor, MarkdownPostProcessorContext } from "obsidian";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
+
+import manifest from "../manifest.json";
 import ReadingAnnotationPlugin from "./main";
 
-vi.mock("highlight-editor", () => ({
-	createHighlightExtension: vi.fn(() => []),
-	dispatchRefreshHighlights: vi.fn(),
-}));
+const makeFile = (path: string) =>
+	Object.assign(new TFile(), {
+		basename: path.split("/").pop()?.replace(/\.md$/u, "") ?? "",
+		path,
+	});
 
-const RuntimeTFile = TFile as unknown as new (path: string) => TFile;
-
-function makeView(path: string | null, mode: "source" | "preview") {
-	return Object.assign(Object.create(MarkdownView.prototype) as MarkdownView, {
-		file: path ? new RuntimeTFile(path) : null,
-		editor: { cm: {} },
+const makeView = (path: string | null, mode: "source" | "preview") => {
+	const cm = new EditorView();
+	onTestFinished(() => {
+		cm.destroy();
+	});
+	const dispatch = vi.spyOn(cm, "dispatch");
+	const leaf = new WorkspaceLeaf();
+	const view = Object.assign(new MarkdownView(leaf), {
+		editor: { cm },
+		file: path === null ? null : makeFile(path),
 		getMode: () => mode,
 		previewMode: { rerender: vi.fn() },
 	});
-}
+	return { dispatch, leaf: Object.assign(leaf, { view }), rerender: view.previewMode.rerender };
+};
+
+const countHighlights = async (processor: MarkdownPostProcessor, sourcePath: string) => {
+	const el = document.createElement("div");
+	const quote = "fox";
+	el.textContent = quote;
+	const ctx: MarkdownPostProcessorContext = {
+		addChild: vi.fn<() => void>(),
+		docId: "test",
+		frontmatter: null,
+		getSectionInfo: () => null,
+		sourcePath,
+	};
+	await processor(el, ctx);
+	return el.querySelectorAll(".reading-annotation-hl").length;
+};
 
 describe("initial highlight loading", () => {
-	beforeEach(() => vi.clearAllMocks());
-
 	it.each([
 		[true, "annotation"],
 		[false, "annotation"],
@@ -34,15 +57,18 @@ describe("initial highlight loading", () => {
 			const preview = makeView("notes/Preview.md", "preview");
 			const duplicate = makeView("notes/Editor.md", "preview");
 			const empty = makeView("notes/Empty.md", "source");
-			const leaves = [editor, preview, duplicate, empty, makeView(null, "source"), {}].map(
-				(view) => ({ view }),
-			);
-			const files = ["Editor", "Preview"].map(
-				(name) => new RuntimeTFile(`${directory}/${name}.md`),
-			);
-			const cachedRead = vi.fn(
-				async (file: TFile) =>
-					`---
+			const leaves = [
+				editor.leaf,
+				preview.leaf,
+				duplicate.leaf,
+				empty.leaf,
+				makeView(null, "source").leaf,
+				new WorkspaceLeaf(),
+			];
+			const files = ["Editor", "Preview"].map((name) => makeFile(`${directory}/${name}.md`));
+			const cachedRead = vi.fn(async (file: TFile) => {
+				await Promise.resolve();
+				return `---
 source: "[[notes/${file.basename}]]"
 type: reading-annotation
 ---
@@ -51,69 +77,79 @@ type: reading-annotation
 
 > [!surprise] test
 > reload
-`,
-			);
-			let layoutReady: () => void = () => {};
-			const app = {
+`;
+			});
+			const onLayoutReady = vi.fn<(listener: () => void) => void>((listener) => {
+				if (ready) {
+					listener();
+				}
+			});
+			const app = Object.assign(new App(), {
 				vault: {
-					on: vi.fn(),
+					cachedRead,
 					getAbstractFileByPath: (path: string) =>
 						files.find((file) => file.path === path),
-					cachedRead,
+					on: vi.fn(),
 				},
 				workspace: {
 					getLeavesOfType: () => [],
-					on: vi.fn(),
-					iterateAllLeaves: (callback: (leaf: (typeof leaves)[number]) => void) =>
-						leaves.forEach(callback),
-					onLayoutReady: (callback: () => void) => {
-						layoutReady = callback;
-						if (ready) callback();
+					iterateAllLeaves: (visit: (leaf: WorkspaceLeaf) => void) => {
+						for (const leaf of leaves) {
+							visit(leaf);
+						}
 					},
+					on: vi.fn(),
+					onLayoutReady,
 				},
-			} as unknown as App;
-			const plugin = Object.assign(new ReadingAnnotationPlugin(app, {} as PluginManifest), {
-				app,
-				loadData: vi.fn(async () =>
-					directory === "annotation" ? null : { annotationDirectory: directory },
-				),
-				saveData: vi.fn(async () => {}),
-				register: vi.fn(),
-				registerMarkdownPostProcessor: vi.fn(),
-				registerEditorExtension: vi.fn(),
 			});
-
+			const registerProcessor = vi.fn<(processor: MarkdownPostProcessor) => void>();
+			const plugin = Object.assign(new ReadingAnnotationPlugin(app, manifest), {
+				app,
+				loadData: vi
+					.fn()
+					.mockResolvedValue(
+						directory === "annotation" ? null : { annotationDirectory: directory }
+					),
+				register: vi.fn(),
+				registerEditorExtension: vi.fn(),
+				registerMarkdownPostProcessor: registerProcessor,
+				saveData: vi.fn<() => Promise<void>>().mockReturnValue(Promise.resolve()),
+			});
 			await plugin.onload();
-
 			if (!ready) {
 				expect(cachedRead).not.toHaveBeenCalled();
-				layoutReady();
+				const [listener] = onLayoutReady.mock.calls[0] ?? [];
+				if (!listener) {
+					throw new Error("Layout listener was not registered");
+				}
+				listener();
 			}
-
-			await vi.waitFor(() => expect(dispatchRefreshHighlights).toHaveBeenCalledTimes(3));
-
-			const store = vi.mocked(createHighlightExtension).mock.calls[0]![0];
-			expect(store.getAnnotations("notes/Editor.md")).toHaveLength(1);
-			expect(store.getAnnotations("notes/Preview.md")).toHaveLength(1);
-			expect(store.getAnnotations("notes/Empty.md")).toEqual([]);
+			await vi.waitFor(() => {
+				expect(duplicate.dispatch).toHaveBeenCalledTimes(1);
+			});
+			expect(editor.dispatch).toHaveBeenCalledTimes(1);
+			expect(preview.dispatch).toHaveBeenCalledTimes(1);
+			const [processor] = registerProcessor.mock.calls[0] ?? [];
+			if (!processor) {
+				throw new Error("Highlight processor was not registered");
+			}
+			expect(await countHighlights(processor, "notes/Editor.md")).toBe(1);
+			expect(await countHighlights(processor, "notes/Preview.md")).toBe(1);
+			expect(await countHighlights(processor, "notes/Empty.md")).toBe(0);
 			expect(cachedRead).toHaveBeenCalledTimes(2);
-			expect(preview.previewMode.rerender).toHaveBeenCalledExactlyOnceWith(true);
-			expect(duplicate.previewMode.rerender).toHaveBeenCalledExactlyOnceWith(true);
-			expect(editor.previewMode.rerender).not.toHaveBeenCalled();
-			expect(empty.previewMode.rerender).not.toHaveBeenCalled();
-
+			expect(preview.rerender).toHaveBeenCalledExactlyOnceWith(true);
+			expect(duplicate.rerender).toHaveBeenCalledExactlyOnceWith(true);
+			expect(editor.rerender).not.toHaveBeenCalled();
+			expect(empty.rerender).not.toHaveBeenCalled();
 			await plugin.setAnnotationDirectory("Another/Folder/");
-
 			expect(plugin.saveData).toHaveBeenCalledWith({ annotationDirectory: "Another/Folder" });
 			expect(plugin.annotationDirectory).toBe("Another/Folder");
-			expect(store.getAnnotations("notes/Editor.md")).toEqual([]);
-			expect(store.getAnnotations("notes/Preview.md")).toEqual([]);
-			expect(preview.previewMode.rerender).toHaveBeenCalledTimes(2);
-
+			expect(await countHighlights(processor, "notes/Editor.md")).toBe(0);
+			expect(await countHighlights(processor, "notes/Preview.md")).toBe(0);
+			expect(preview.rerender).toHaveBeenCalledTimes(2);
 			await plugin.setAnnotationDirectory(directory);
-
-			expect(store.getAnnotations("notes/Editor.md")).toHaveLength(1);
-			expect(store.getAnnotations("notes/Preview.md")).toHaveLength(1);
-		},
+			expect(await countHighlights(processor, "notes/Editor.md")).toBe(1);
+			expect(await countHighlights(processor, "notes/Preview.md")).toBe(1);
+		}
 	);
 });

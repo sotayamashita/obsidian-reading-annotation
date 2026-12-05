@@ -6,15 +6,14 @@ export interface AnnotationType {
 
 export const ANNOTATION_DIR = "annotation";
 
-export const ANNOTATION_TYPES: readonly AnnotationType[] = [
-	{ id: "surprise", label: "驚き", icon: "lightbulb" },
-	{ id: "resonance", label: "共感", icon: "heart" },
-	{ id: "question", label: "疑問", icon: "help-circle" },
-	{ id: "caution", label: "注意", icon: "alert-triangle" },
-	{ id: "important", label: "重要", icon: "star" },
-	{ id: "note", label: "メモ", icon: "pencil" },
-] as const;
+export const ANNOTATION_TYPES = [
+	{ icon: "lightbulb", id: "surprise", label: "驚き" },
+	{ icon: "heart", id: "resonance", label: "共感" },
+	{ icon: "help-circle", id: "question", label: "疑問" },
+	{ icon: "alert-triangle", id: "caution", label: "注意" },
+	{ icon: "star", id: "important", label: "重要" },
+	{ icon: "pencil", id: "note", label: "メモ" },
+] as const satisfies readonly AnnotationType[];
 
-export function isAnnotationPath(path: string, directory = ANNOTATION_DIR): boolean {
-	return path.startsWith(directory + "/");
-}
+export const isAnnotationPath = (path: string, directory = ANNOTATION_DIR): boolean =>
+	path.startsWith(`${directory}/`);

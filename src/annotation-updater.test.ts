@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { replaceAnnotationType } from "annotation-updater";
+
+import { replaceAnnotationType } from "./annotation-updater";
 
 describe("replaceAnnotationType", () => {
 	const sampleContent = [
@@ -77,7 +78,7 @@ describe("replaceAnnotationType", () => {
 		const result = replaceAnnotationType(multiContent, "ann-1", "caution");
 		expect(result).toContain("> [!caution] 注意");
 		expect(result).toContain("> [!resonance] 共感");
-		expect(result.match(/\[!caution\]/g)).toHaveLength(1);
+		expect(result.match(/\[!caution\]/gu)).toHaveLength(1);
 	});
 
 	it("changes the callout header, not a quote line that starts with [!word]", () => {
