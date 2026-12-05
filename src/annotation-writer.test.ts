@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { TFile } from "obsidian";
+import { TFile, TFolder } from "obsidian";
 import {
 	getAnnotationPath,
 	toBlockquote,
@@ -165,18 +165,26 @@ describe("writeAnnotation", () => {
 
 	function makeVault(initial: Record<string, string> = {}) {
 		const files = new Map(Object.entries(initial));
+		const folders = new Set<string>();
 		const vault = {
 			files,
-			getAbstractFileByPath: (p: string) => (files.has(p) ? makeFile(p) : null),
-			read: async (f: TFile) => files.get(f.path) ?? "",
-			append: async (f: TFile, data: string) => {
-				files.set(f.path, (files.get(f.path) ?? "") + data);
+			getAbstractFileByPath: (p: string) => {
+				if (folders.has(p)) return new TFolder();
+				return files.has(p) ? makeFile(p) : null;
+			},
+			process: async (file: TFile, update: (content: string) => string) => {
+				const result = update(files.get(file.path)!);
+				files.set(file.path, result);
+				return result;
 			},
 			create: async (p: string, data: string) => {
 				if (files.has(p)) throw new Error("exists");
 				files.set(p, data);
 			},
-			createFolder: async () => {},
+			createFolder: async (p: string) => {
+				if (folders.has(p)) throw new Error("folder exists");
+				folders.add(p);
+			},
 		};
 		return vault;
 	}
@@ -205,14 +213,32 @@ describe("writeAnnotation", () => {
 		expect(vault.files.has("annotation/A.md")).toBe(false);
 	});
 
-	it("assigns distinct block ids to two annotations of the same text", async () => {
+	it("preserves each comment and gives identical concurrent selections distinct block ids", async () => {
 		const vault = makeVault();
-		await writeAnnotation(vault as never, "40-raw/A.md", "same text", surprise, "c1");
-		await writeAnnotation(vault as never, "40-raw/A.md", "same text", surprise, "c2");
+		await Promise.all(
+			["first", "second", "third"].map((comment) =>
+				writeAnnotation(vault as never, "40-raw/A.md", "same text", surprise, comment),
+			),
+		);
 		const content = vault.files.get("annotation/A.md")!;
-		const ids = [...content.matchAll(/\^(ann-[a-z0-9]+)/g)].map((m) => m[1]);
-		expect(ids).toHaveLength(2);
-		expect(new Set(ids).size).toBe(2);
+		for (const comment of ["first", "second", "third"]) {
+			expect(content).toContain(`> ${comment}`);
+		}
+		const ids = [...content.matchAll(/^> same text \^(ann-[a-z0-9]+)$/gm)].map((m) => m[1]);
+		expect(ids).toHaveLength(3);
+		expect(new Set(ids).size).toBe(3);
+	});
+
+	it.each(["createFolder", "create"] as const)("propagates a %s failure", async (method) => {
+		const vault = makeVault();
+		const error = new Error("permission denied");
+		vault[method] = async () => {
+			throw error;
+		};
+		await expect(writeAnnotation(vault as never, "A.md", "q", surprise, "")).rejects.toBe(
+			error,
+		);
+		expect(vault.files.size).toBe(0);
 	});
 
 	it("appends to the annotation file that belongs to the same note", async () => {

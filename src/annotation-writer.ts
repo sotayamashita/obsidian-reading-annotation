@@ -1,4 +1,4 @@
-import { TFile, type Vault } from "obsidian";
+import { TFile, TFolder, type Vault } from "obsidian";
 import { ANNOTATION_DIR, type AnnotationType } from "annotation-types";
 
 const BLOCK_ID_PREFIX = "ann-";
@@ -93,24 +93,22 @@ async function appendUniqueEntry(
 	annotationType: AnnotationType,
 	comment: string,
 ): Promise<void> {
-	const existingContent = await vault.read(file);
-	// Detect a filename collision: the annotation file already belongs to a
-	// different source note (same basename, different folder). Appending would
-	// interleave two notes' annotations into one file, so refuse instead.
-	const owner = extractAnnotationSource(existingContent);
-	const current = sourcePath.replace(/\.md$/, "");
-	if (owner !== null && owner !== current) {
-		throw new Error(
-			`Annotation file "${file.path}" already belongs to a different note ("${owner}"). ` +
-				`Rename one of the same-named notes to annotate this one.`,
+	await vault.process(file, (existingContent) => {
+		const owner = extractAnnotationSource(existingContent);
+		const current = sourcePath.replace(/\.md$/, "");
+		if (owner !== null && owner !== current) {
+			throw new Error(
+				`Annotation file "${file.path}" already belongs to a different note ("${owner}"). ` +
+					`Rename one of the same-named notes to annotate this one.`,
+			);
+		}
+		const blockId = ensureUniqueBlockId(
+			generateBlockId(selectedText),
+			extractBlockIds(existingContent),
 		);
-	}
-	const blockId = ensureUniqueBlockId(
-		generateBlockId(selectedText),
-		extractBlockIds(existingContent),
-	);
-	const entry = formatEntry(selectedText, annotationType, comment, blockId);
-	await vault.append(file, `\n\n---\n\n${entry}`);
+		const entry = formatEntry(selectedText, annotationType, comment, blockId);
+		return `${existingContent}\n\n---\n\n${entry}`;
+	});
 }
 
 export async function writeAnnotation(
@@ -129,21 +127,23 @@ export async function writeAnnotation(
 		return;
 	}
 
-	try {
-		await vault.createFolder(directory);
-	} catch {
-		// folder already exists
+	if (!(vault.getAbstractFileByPath(directory) instanceof TFolder)) {
+		try {
+			await vault.createFolder(directory);
+		} catch (error) {
+			if (!(vault.getAbstractFileByPath(directory) instanceof TFolder)) throw error;
+		}
 	}
 
 	const content = `${formatFrontmatter(sourcePath)}\n\n${formatEntry(selectedText, annotationType, comment)}`;
 	try {
 		await vault.create(annotationPath, content);
-	} catch {
+	} catch (error) {
 		const file = vault.getAbstractFileByPath(annotationPath);
 		if (file instanceof TFile) {
 			await appendUniqueEntry(vault, file, sourcePath, selectedText, annotationType, comment);
 		} else {
-			throw new Error(`Failed to create or append to ${annotationPath}`);
+			throw error;
 		}
 	}
 }
