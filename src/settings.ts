@@ -1,7 +1,5 @@
 import { normalizePath, PluginSettingTab } from "obsidian";
 import type { App, SettingDefinitionItem } from "obsidian";
-import * as z from "zod/mini";
-import { catch as withFallback } from "zod/mini";
 
 import { ANNOTATION_DIR } from "./annotation-types";
 import type ReadingAnnotationPlugin from "./main";
@@ -14,10 +12,14 @@ const hasControlCharacter = (path: string) => {
 	}
 	return false;
 };
-const directoryValue = withFallback(z.string(), "");
-export const storedSettings = withFallback(z.object({ annotationDirectory: directoryValue }), {
-	annotationDirectory: "",
-});
+const isDirectoryString = (value: unknown): value is string => typeof value === "string";
+
+export const hasStoredDirectory = (data: unknown): data is { annotationDirectory: string } =>
+	typeof data === "object" &&
+	data !== null &&
+	"annotationDirectory" in data &&
+	isDirectoryString(data.annotationDirectory);
+
 export const normalizeAnnotationDirectory = (value: string | null | undefined): string => {
 	const trimmed = value?.trim() ?? "";
 	if (trimmed === "") {
@@ -53,7 +55,7 @@ export class AnnotationSettingTab extends PluginSettingTab {
 				validate: (value) => {
 					let message: string | undefined;
 					try {
-						normalizeAnnotationDirectory(directoryValue.parse(value));
+						normalizeAnnotationDirectory(value);
 					} catch (error) {
 						message = error instanceof Error ? error.message : "Invalid folder path.";
 					}
@@ -72,10 +74,7 @@ export class AnnotationSettingTab extends PluginSettingTab {
 		return this.plugin.annotationDirectory;
 	}
 
-	override async setControlValue(
-		_key: string,
-		value: Parameters<PluginSettingTab["setControlValue"]>[1]
-	): Promise<void> {
-		await this.plugin.setAnnotationDirectory(directoryValue.parse(value));
-	}
+	override setControlValue: PluginSettingTab["setControlValue"] = async (_key, value) => {
+		await this.plugin.setAnnotationDirectory(isDirectoryString(value) ? value : ANNOTATION_DIR);
+	};
 }

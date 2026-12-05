@@ -21,6 +21,11 @@ export default defineConfig({
 	},
 	overrides: [
 		{
+			files: ["src/settings.ts"],
+			// Obsidian loads untyped JSON and supplies untyped values to the settings tab.
+			rules: { "anti-slop/no-runtime-typeof": ["error", { allowInTypeGuards: true }] },
+		},
+		{
 			files: ["src/**/*.ts"],
 			rules: {
 				"no-alert": "error",

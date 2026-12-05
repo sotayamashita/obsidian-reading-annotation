@@ -9,11 +9,11 @@ export const BLOCK_ID_PATTERN = /\s\^(?<id>ann-[a-z0-9]+)$/u;
 export const CALLOUT_HEADER_PATTERN = /^(?<prefix>>\s*)\[!(?:\w+)\].*/mu;
 
 export const generateBlockId = (text: string): string => {
+	// Existing block links encode a signed 32-bit hash of UTF-16 code units.
 	let hash = 0;
 	for (let i = 0; i < text.length; i += 1) {
-		const char = text.charAt(i).codePointAt(0) ?? 0;
-		hash = Math.imul(hash, 31) + char;
-		hash = Math.imul(hash, 1);
+		const unit = text.charAt(i).codePointAt(0) ?? 0;
+		hash = Math.imul(1, 31 * hash + unit);
 	}
 	return `${BLOCK_ID_PREFIX}${Math.abs(hash).toString(36)}`;
 };
@@ -68,16 +68,8 @@ export const formatEntry = (
 	comment: string,
 	blockId: string = generateBlockId(selectedText)
 ): string => {
-	const quotedLines = toBlockquote(selectedText).split("\n");
-	// Attach the block id to the last non-empty quote line. A selection that
-	// ends in a newline yields a trailing "> " line, and a block ref on a blank
-	// line is not a valid Obsidian block-reference target — so drop those first.
-	while (quotedLines.length > 1 && quotedLines.slice(-1).includes("> ")) {
-		quotedLines.pop();
-	}
-	const lastIdx = quotedLines.length - 1;
-	quotedLines[lastIdx] = `${quotedLines[lastIdx] ?? ""} ^${blockId}`;
-	const withBlockId = quotedLines.join("\n");
+	// A block reference belongs on the last quote line containing selected text.
+	const withBlockId = `${toBlockquote(selectedText.replace(/\n+$/u, ""))} ^${blockId}`;
 
 	const calloutHeader = `> [!${annotationType.id}] ${annotationType.label}`;
 	const calloutBody = comment.trim() === "" ? ">" : toBlockquote(comment);

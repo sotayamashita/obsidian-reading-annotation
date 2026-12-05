@@ -10,7 +10,7 @@ import { createHighlightExtension, dispatchRefreshHighlights } from "./highlight
 import { highlightPostProcessor } from "./highlight-reading";
 import { createHighlightStore } from "./highlight-store";
 import type { HighlightStore } from "./highlight-store";
-import { AnnotationSettingTab, normalizeAnnotationDirectory, storedSettings } from "./settings";
+import { AnnotationSettingTab, normalizeAnnotationDirectory, hasStoredDirectory } from "./settings";
 
 const getEditorView = (editor: Editor & { readonly cm?: EditorView }): EditorView | null =>
 	editor.cm ?? null;
@@ -20,8 +20,10 @@ export default class ReadingAnnotationPlugin extends Plugin {
 	private store!: HighlightStore;
 
 	override async onload(): Promise<void> {
-		const data = storedSettings.parse(await this.loadData());
-		this.annotationDirectory = normalizeAnnotationDirectory(data.annotationDirectory);
+		const data: unknown = await this.loadData();
+		this.annotationDirectory = normalizeAnnotationDirectory(
+			hasStoredDirectory(data) ? data.annotationDirectory : null
+		);
 		this.addSettingTab(new AnnotationSettingTab(this.app, this));
 
 		const getDirectory = () => this.annotationDirectory;

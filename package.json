@@ -21,8 +21,7 @@
 		"mutation": "stryker run"
 	},
 	"dependencies": {
-		"obsidian": "latest",
-		"zod": "4.6.5"
+		"obsidian": "latest"
 	},
 	"devDependencies": {
 		"@codemirror/state": "6.5.0",
@@ -45,7 +44,8 @@
 		"tslib": "2.4.0",
 		"typescript": "^5.8.3",
 		"ultracite": "7.12.0",
-		"vitest": "4.1.11"
+		"vitest": "4.1.11",
+		"zod": "4.6.5"
 	},
 	"packageManager": "pnpm@12.8.1"
 }
