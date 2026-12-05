@@ -26,9 +26,9 @@
 	"devDependencies": {
 		"@codemirror/state": "6.5.0",
 		"@codemirror/view": "6.38.6",
-		"@commitlint/cli": "^20.5.0",
-		"@commitlint/config-conventional": "^20.5.0",
-		"@commitlint/types": "20.5.0",
+		"@commitlint/cli": "21.2.3",
+		"@commitlint/config-conventional": "21.2.3",
+		"@commitlint/types": "21.2.3",
 		"@stryker-mutator/core": "10.0.0",
 		"@stryker-mutator/vitest-runner": "10.0.0",
 		"@types/node": "^16.11.6",
