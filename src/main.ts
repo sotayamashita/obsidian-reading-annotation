@@ -63,10 +63,7 @@ export default class ReadingAnnotationPlugin extends Plugin {
 		this.register(store.onDidChange(dispatchToFile));
 
 		this.app.workspace.onLayoutReady(() => {
-			void this.app.workspace.ensureSideLeaf(VIEW_TYPE_ANNOTATION, "right", {
-				active: false,
-				reveal: false,
-			});
+			this.scheduleAnnotationTab();
 			void this.refreshOpenNotes();
 		});
 
@@ -184,6 +181,27 @@ export default class ReadingAnnotationPlugin extends Plugin {
 				leaf.view.refresh();
 			}
 		}
+	}
+
+	private scheduleAnnotationTab(): void {
+		// Obsidian temporarily turns restored plugin tabs into empty leaves during reload.
+		const sidebarTimer = window.setTimeout(() => {
+			const { workspace } = this.app;
+			const existing = workspace
+				.getLeavesOfType(VIEW_TYPE_ANNOTATION)
+				.find((leaf) => leaf.getRoot() === workspace.rightSplit);
+			if (existing) {
+				void existing.loadIfDeferred();
+			} else {
+				void workspace.ensureSideLeaf(VIEW_TYPE_ANNOTATION, "right", {
+					active: false,
+					reveal: false,
+				});
+			}
+		}, 250);
+		this.register(() => {
+			window.clearTimeout(sidebarTimer);
+		});
 	}
 
 	private async refreshOpenNotes(): Promise<void> {

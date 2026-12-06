@@ -84,6 +84,11 @@ type: reading-annotation
 					listener();
 				}
 			});
+			const rightSplit = {};
+			const restored = {
+				getRoot: () => rightSplit,
+				loadIfDeferred: vi.fn().mockReturnValue(Promise.resolve()),
+			};
 			const app = Object.assign(new App(), {
 				vault: {
 					cachedRead,
@@ -93,7 +98,7 @@ type: reading-annotation
 				},
 				workspace: {
 					ensureSideLeaf: vi.fn().mockResolvedValue(new WorkspaceLeaf()),
-					getLeavesOfType: () => [],
+					getLeavesOfType: () => (ready ? [] : [restored]),
 					iterateAllLeaves: (visit: (leaf: WorkspaceLeaf) => void) => {
 						for (const leaf of leaves) {
 							visit(leaf);
@@ -101,6 +106,7 @@ type: reading-annotation
 					},
 					on: vi.fn(),
 					onLayoutReady,
+					rightSplit,
 				},
 			});
 			const registerProcessor = vi.fn<(processor: MarkdownPostProcessor) => void>();
@@ -126,11 +132,18 @@ type: reading-annotation
 				}
 				listener();
 			}
-			expect(app.workspace.ensureSideLeaf).toHaveBeenCalledExactlyOnceWith(
-				"reading-annotation-view",
-				"right",
-				{ active: false, reveal: false }
-			);
+			await vi.waitFor(() => {
+				if (ready) {
+					expect(app.workspace.ensureSideLeaf).toHaveBeenCalledExactlyOnceWith(
+						"reading-annotation-view",
+						"right",
+						{ active: false, reveal: false }
+					);
+				} else {
+					expect(restored.loadIfDeferred).toHaveBeenCalledOnce();
+					expect(app.workspace.ensureSideLeaf).not.toHaveBeenCalled();
+				}
+			});
 			await vi.waitFor(() => {
 				expect(duplicate.dispatch).toHaveBeenCalledTimes(1);
 			});
