@@ -33,4 +33,31 @@ type: reading-annotation
 
 		expect(calls).toEqual(["40-raw/Article.md"]);
 	});
+
+	it("keeps deleted annotations out of the cache when an earlier read finishes", async () => {
+		const path = "Article.md";
+		const content =
+			"---\ntype: reading-annotation\n---\n\n> Quote ^ann-x\n\n> [!note]\n> Comment";
+		const vault = makeVault(content);
+		const findFile = vi.fn(vault.getAbstractFileByPath);
+		const store = createHighlightStore({ ...vault, getAbstractFileByPath: findFile });
+		await store.refreshForPath(path);
+		expect(store.getAnnotations(path)).toHaveLength(1);
+
+		let finishRead!: (text: string) => void;
+		vault.cachedRead.mockReturnValueOnce(
+			// oxlint-disable-next-line promise/avoid-new -- The test controls exactly when the pending vault read finishes.
+			new Promise<string>((resolve) => {
+				finishRead = resolve;
+			})
+		);
+		const reading = store.refreshForPath(path);
+		findFile.mockReturnValue(null);
+		await store.refreshForPath(path);
+		expect(store.getAnnotations(path)).toEqual([]);
+
+		finishRead(content);
+		await reading;
+		expect(store.getAnnotations(path)).toEqual([]);
+	});
 });

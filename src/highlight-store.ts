@@ -64,7 +64,10 @@ export const createHighlightStore = (
 			}
 
 			const content = await vault.cachedRead(file);
-			if (annotationPath !== getAnnotationPath(sourcePath, getDirectory())) {
+			if (
+				annotationPath !== getAnnotationPath(sourcePath, getDirectory()) ||
+				vault.getAbstractFileByPath(annotationPath) !== file
+			) {
 				return;
 			}
 			const entries = parseAnnotationFile(content);
