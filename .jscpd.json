@@ -8,7 +8,7 @@
 		"pnpm-lock.yaml",
 		"main.js",
 		"reports/**",
-		"e2e/cases/*.md"
+		"e2e/cases/*.sh"
 	],
 	"minLines": 10
 }

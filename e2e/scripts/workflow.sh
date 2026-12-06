@@ -7,9 +7,12 @@ check_cli() {
   "$OBSIDIAN_COMMAND" help plugins:restrict || return
 }
 
-list_cases() {
-  printf '%s\n' "$CASE_DIR"/*.md || return
-}
+list_cases() (
+  shopt -s nullglob
+  local cases=("$CASE_DIR"/*.sh "$CASE_DIR"/*.md)
+  (("${#cases[@]}" > 0)) || return 1
+  printf '%s\n' "${cases[@]}"
+)
 
 prepare_vault() {
   local run_id
