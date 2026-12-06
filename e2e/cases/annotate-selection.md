@@ -25,7 +25,8 @@ run_js 'app.workspace.activeLeaf.view.editor.setSelection({line:2,ch:16},{line:2
 test "$(js 'app.workspace.activeLeaf.view.editor.getSelection()')" = fox
 obs command id=obsidian-reading-annotation:annotate
 wait_js '!!document.querySelector(".modal .reading-annotation-preview")'
-run_js 'const button=document.querySelector(".modal .mod-cta");if(!button)throw Error("Submit button missing");button.click();'
+run_js 'const type=document.querySelector(".modal select");if(!type || type.value!=="")throw Error("Expected an empty annotation type");type.value="surprise";type.dispatchEvent(new Event("change",{bubbles:true}));'
+run_js 'const button=document.querySelector(".modal .mod-cta");if(!button)throw Error("Save button missing");button.click();'
 wait_js 'Array.from(document.querySelectorAll(".notice")).some(el=>el.textContent==="Annotation saved")'
 wait_js '!!app.vault.getAbstractFileByPath("annotation/Sample.md")'
 wait_js 'app.workspace.activeLeaf.view.file?.path === "40-raw/Sample.md" && app.workspace.activeLeaf.view.getMode() === "source"'

@@ -14,7 +14,7 @@ export const parseBlockquoteLine = (line: string): string | null => {
 	return line === ">" ? "" : null;
 };
 
-const parseBlock = (block: string): AnnotationEntry => {
+export const parseBlock = (block: string): AnnotationEntry => {
 	const lines = block.trim().split("\n");
 	const quote: string[] = [];
 	let blockId = "";

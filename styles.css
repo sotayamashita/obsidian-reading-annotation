@@ -103,6 +103,11 @@ body {
 	justify-content: space-between;
 }
 
+.reading-annotation-card-actions {
+	display: flex;
+	align-items: center;
+}
+
 .reading-annotation-card-link {
 	color: var(--text-muted);
 	cursor: pointer;
@@ -246,4 +251,16 @@ body {
 	border-left: 2px solid var(--background-modifier-border);
 	padding-left: var(--size-4-3);
 	margin: 0 0 var(--size-4-3) 0;
+}
+
+.reading-annotation-modal-actions {
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: var(--size-4-2);
+	margin-top: var(--size-4-4);
+}
+
+.reading-annotation-modal-actions .reading-annotation-delete {
+	margin-inline-end: auto;
 }

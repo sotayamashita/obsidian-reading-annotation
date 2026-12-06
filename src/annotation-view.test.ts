@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { truncateQuote } from "./annotation-view";
+import { truncateQuote } from "./truncate-quote";
 
 describe("truncateQuote", () => {
 	it("returns the quote unchanged when under the limit", () => {

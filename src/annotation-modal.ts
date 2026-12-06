@@ -1,30 +1,44 @@
 import type { App } from "obsidian";
-import { Modal, Setting } from "obsidian";
+import { ButtonComponent, Modal, Notice, Setting } from "obsidian";
 
 import { ANNOTATION_TYPES, getAnnotationType } from "./annotation-types";
 import type { AnnotationType } from "./annotation-types";
-import { truncateQuote } from "./annotation-view";
+import { truncateQuote } from "./truncate-quote";
+
+interface ExistingAnnotation {
+	type: string;
+	comment: string;
+	remove: () => Promise<void>;
+}
 
 const PREVIEW_MAX_LENGTH = 200;
 
 export class AnnotationModal extends Modal {
-	private selectedType: AnnotationType = ANNOTATION_TYPES[0];
+	private selectedType: AnnotationType | undefined;
 	private comment = "";
+	private busy = false;
+	private readonly existing: ExistingAnnotation | undefined;
 	private readonly selectedText: string;
 	private readonly onSubmit: (annotationType: AnnotationType, comment: string) => Promise<void>;
 
 	constructor(
 		app: App,
 		selectedText: string,
-		onSubmit: (annotationType: AnnotationType, comment: string) => Promise<void>
+		onSubmit: (annotationType: AnnotationType, comment: string) => Promise<void>,
+		existing?: ExistingAnnotation
 	) {
 		super(app);
+		this.existing = existing;
+		if (existing) {
+			this.selectedType = getAnnotationType(existing.type);
+			this.comment = existing.comment;
+		}
 		this.selectedText = selectedText;
 		this.onSubmit = onSubmit;
 	}
 
 	override onOpen(): void {
-		this.setTitle("Annotate");
+		this.setTitle(this.existing ? "Edit annotation" : "Annotate");
 		const { contentEl } = this;
 
 		const preview = truncateQuote(this.selectedText, PREVIEW_MAX_LENGTH);
@@ -35,16 +49,18 @@ export class AnnotationModal extends Modal {
 		previewEl.createEl("blockquote", { text: preview });
 
 		new Setting(contentEl).setName("Type").addDropdown((dropdown) => {
+			dropdown.addOption("", "Select a type");
 			for (const t of ANNOTATION_TYPES) {
 				dropdown.addOption(t.id, t.label);
 			}
-			dropdown.setValue(this.selectedType.id);
+			dropdown.setValue(this.selectedType?.id ?? "");
 			dropdown.onChange((value) => {
-				this.selectedType = getAnnotationType(value) ?? ANNOTATION_TYPES[0];
+				this.selectedType = getAnnotationType(value);
 			});
 		});
 
 		new Setting(contentEl).setName("Comment").addTextArea((textarea) => {
+			textarea.setValue(this.comment);
 			const { inputEl } = textarea;
 			inputEl.rows = 4;
 			inputEl.addClass("reading-annotation-comment-input");
@@ -64,14 +80,28 @@ export class AnnotationModal extends Modal {
 			});
 		});
 
-		new Setting(contentEl).addButton((btn) =>
-			btn
-				.setButtonText("Submit")
-				.setCta()
+		const actions = contentEl.createDiv({ cls: "reading-annotation-modal-actions" });
+		const { existing } = this;
+		if (existing) {
+			new ButtonComponent(actions)
+				.setButtonText("Delete")
+				.setDestructive()
+				.setClass("reading-annotation-delete")
 				.onClick(() => {
-					this.submit();
-				})
-		);
+					void this.run(existing.remove);
+				});
+		}
+		new ButtonComponent(actions).setButtonText("Cancel").onClick(() => {
+			if (!this.busy) {
+				this.close();
+			}
+		});
+		new ButtonComponent(actions)
+			.setButtonText("Save")
+			.setCta()
+			.onClick(() => {
+				this.submit();
+			});
 	}
 
 	override onClose(): void {
@@ -79,7 +109,28 @@ export class AnnotationModal extends Modal {
 	}
 
 	private submit(): void {
-		this.close();
-		void this.onSubmit(this.selectedType, this.comment);
+		const type = this.selectedType;
+		if (!type) {
+			void new Notice("Select an annotation type");
+			return;
+		}
+		void this.run(async () => {
+			await this.onSubmit(type, this.comment);
+		});
+	}
+
+	private async run(action: () => Promise<void>): Promise<void> {
+		if (this.busy) {
+			return;
+		}
+		this.busy = true;
+		try {
+			await action();
+			this.close();
+		} catch (error) {
+			void new Notice(error instanceof Error ? error.message : "Could not update annotation");
+		} finally {
+			this.busy = false;
+		}
 	}
 }

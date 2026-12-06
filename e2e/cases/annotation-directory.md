@@ -8,7 +8,7 @@
 
 [共通How-to](../../docs/e2e-testing-how-to.md)による専用vaultの準備、プラグイン読み込み、関数定義までの完了。同じBashセッションでの実行、各コマンドの失敗時の後続操作の停止。対象は`40-raw/Sample.md`。設定値は既定の`annotation`、`E2E-annotations`フォルダは存在しない状態。既存設定や同名フォルダがある場合は、上書き・削除せず開始条件の不一致として停止。
 
-設定の変更経路は設定画面の入力欄とDOMの`input`・`change`イベント。注釈作成の経路はエディタの範囲選択、CLIの注釈コマンド、モーダルのSubmitボタン。別ウィンドウで開いた設定画面も含め、対象タブの`containerEl`から入力欄を取得。設定メソッドの直接呼び出しと`data.json`の直接編集は対象外。
+設定の変更経路は設定画面の入力欄とDOMの`input`・`change`イベント。注釈作成の経路はエディタの範囲選択、CLIの注釈コマンド、モーダルのSaveボタン。別ウィンドウで開いた設定画面も含め、対象タブの`containerEl`から入力欄を取得。設定メソッドの直接呼び出しと`data.json`の直接編集は対象外。
 
 ## 操作と判定
 
@@ -55,7 +55,8 @@ run_js 'const leaf=app.workspace.getLeavesOfType("markdown").find(l=>l.view.file
 test "$(js 'app.workspace.activeLeaf.view.editor.getSelection()')" = quick
 obs command id=obsidian-reading-annotation:annotate
 wait_js '!!document.querySelector(".modal .reading-annotation-preview")'
-run_js 'const button=document.querySelector(".modal .mod-cta");if(!button)throw Error("Submit button missing");button.click();'
+run_js 'const type=document.querySelector(".modal select");if(!type || type.value!=="")throw Error("Expected an empty annotation type");type.value="surprise";type.dispatchEvent(new Event("change",{bubbles:true}));'
+run_js 'const button=document.querySelector(".modal .mod-cta");if(!button)throw Error("Save button missing");button.click();'
 wait_js '!!app.vault.getAbstractFileByPath("E2E-annotations/Nested/Sample.md")'
 wait_js "$HL_EDITOR === 1 && $SIDEBAR === 1"
 obs read path=E2E-annotations/Nested/Sample.md > "$CASE_REPORT/custom.md"

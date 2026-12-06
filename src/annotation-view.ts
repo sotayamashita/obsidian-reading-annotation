@@ -2,58 +2,18 @@ import { Component, debounce, ItemView, MarkdownRenderer, Menu, setIcon, TFile }
 import type { WorkspaceLeaf } from "obsidian";
 
 import { renderHeader } from "./annotation-header";
+import { AnnotationModal } from "./annotation-modal";
 import type { AnnotationEntry } from "./annotation-parser";
 import { ANNOTATION_DIR, ANNOTATION_TYPES, getAnnotationType } from "./annotation-types";
-import { replaceAnnotationType } from "./annotation-updater";
+import { changeAnnotation, replaceAnnotationType } from "./annotation-updater";
 import { getAnnotationPath } from "./annotation-writer";
 import type { HighlightStore } from "./highlight-store";
 import { openPdfLink } from "./pdf-link";
+import { truncateQuote } from "./truncate-quote";
 
 export const VIEW_TYPE_ANNOTATION = "reading-annotation-view";
 
 const DEBOUNCE_MS = 300;
-
-const SENTENCE_BOUNDARIES = ["。", ". "];
-
-/**
- * Append a closing `**` when the input has an odd number of bold markers,
- * so a truncation that lands mid-emphasis still renders as valid markdown.
- * Single `*` is left alone because it collides with list markers and is
- * harder to disambiguate; we only handle the common bold case.
- */
-const closeDanglingBold = (text: string): string => {
-	const matches = text.match(/\*\*/gu);
-	if (matches && matches.length % 2 === 1) {
-		return `${text}**`;
-	}
-	return text;
-};
-
-/**
- * Truncate a quote at the latest sentence boundary that still fits within
- * `limit` characters, so we don't chop mid-sentence. Falls back to a hard
- * character cut when no boundary exists before the limit.
- */
-export const truncateQuote = (quote: string, limit: number): string => {
-	if (quote.length <= limit) {
-		return quote;
-	}
-
-	const window = quote.slice(0, limit + 1);
-	let cut = -1;
-	for (const boundary of SENTENCE_BOUNDARIES) {
-		const idx = window.lastIndexOf(boundary);
-		if (idx !== -1) {
-			const end = idx + boundary.length;
-			if (end > cut) {
-				cut = end;
-			}
-		}
-	}
-
-	const sliced = cut > 0 ? quote.slice(0, cut) : quote.slice(0, limit);
-	return `${closeDanglingBold(sliced.replace(/\s+$/u, ""))}…`;
-};
 
 export class AnnotationView extends ItemView {
 	private readonly store: HighlightStore;
@@ -166,6 +126,33 @@ export class AnnotationView extends ItemView {
 		}
 	}
 
+	private editAnnotation(entry: AnnotationEntry, file: TFile): void {
+		const sourceLink =
+			/(?:^|\n\n)(?<link>\[\[[^\n]+\.pdf#page=\d+(?:&selection=[\d,]+)?\|p\. \d+\]\])$/iu.exec(
+				entry.comment
+			);
+		const comment = sourceLink ? entry.comment.slice(0, sourceLink.index) : entry.comment;
+		new AnnotationModal(
+			this.app,
+			entry.quote,
+			async (type, value) => {
+				const fullComment = [value, sourceLink?.groups?.["link"]]
+					.filter(Boolean)
+					.join("\n\n");
+				await this.app.vault.process(file, (data) =>
+					changeAnnotation(data, entry, { comment: fullComment, type })
+				);
+			},
+			{
+				comment,
+				remove: async () => {
+					await this.app.vault.process(file, (data) => changeAnnotation(data, entry));
+				},
+				type: entry.type,
+			}
+		).open();
+	}
+
 	private renderCard(
 		list: HTMLElement,
 		entry: AnnotationEntry,
@@ -216,8 +203,19 @@ export class AnnotationView extends ItemView {
 			});
 		}
 
+		const actions = cardHeader.createDiv({ cls: "reading-annotation-card-actions" });
+		if (editableFile) {
+			const edit = actions.createEl("button", {
+				attr: { "aria-label": "Edit annotation" },
+				cls: "clickable-icon",
+			});
+			setIcon(edit, "pencil");
+			edit.addEventListener("click", () => {
+				this.editAnnotation(entry, editableFile);
+			});
+		}
 		if (entry.blockId) {
-			const linkBtn = cardHeader.createEl("button", {
+			const linkBtn = actions.createEl("button", {
 				attr: { "aria-label": "Open in annotation file" },
 				cls: "reading-annotation-card-link clickable-icon",
 			});
