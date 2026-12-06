@@ -13,7 +13,7 @@ const textSpan = (node: Node): HTMLElement | null =>
 		".textLayer [data-idx]"
 	) ?? null;
 
-const getPdfSelection = (view: FileView) => {
+export const getPdfSelection = (view: FileView) => {
 	const selection = view.containerEl.ownerDocument.getSelection();
 	if (!selection || selection.rangeCount === 0 || selection.isCollapsed || !view.file) {
 		return null;

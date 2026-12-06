@@ -10,6 +10,7 @@ import { createHighlightExtension, dispatchRefreshHighlights } from "./highlight
 import { highlightPostProcessor } from "./highlight-reading";
 import { createHighlightStore } from "./highlight-store";
 import type { HighlightStore } from "./highlight-store";
+import { registerPdfMenu } from "./pdf-menu";
 import { trackPdfSelection } from "./pdf-selection";
 import { AnnotationSettingTab, normalizeAnnotationDirectory, hasStoredDirectory } from "./settings";
 
@@ -30,6 +31,7 @@ export default class ReadingAnnotationPlugin extends Plugin {
 
 		const getDirectory = () => this.annotationDirectory;
 		this.pdfSelection = trackPdfSelection(this);
+		registerPdfMenu(this, getDirectory);
 		const store = createHighlightStore(this.app.vault, getDirectory);
 		this.store = store;
 		this.registerView(

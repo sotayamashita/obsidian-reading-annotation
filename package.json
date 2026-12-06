@@ -21,6 +21,7 @@
 		"mutation": "stryker run"
 	},
 	"dependencies": {
+		"monkey-around": "3.0.0",
 		"obsidian": "latest"
 	},
 	"devDependencies": {
