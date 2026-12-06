@@ -18,12 +18,13 @@ const escapeRegExp = (text: string): string => {
 export const replaceAnnotationType = (
 	content: string,
 	blockId: string,
-	newTypeId: string
+	newTypeId: string,
+	types?: readonly AnnotationType[]
 ): string => {
 	if (!blockId) {
 		return content;
 	}
-	const newType = getAnnotationType(newTypeId);
+	const newType = getAnnotationType(newTypeId, types);
 	const label = newType ? ` ${newType.label}` : "";
 	// Match the exact block-id token, not a prefix of a longer id, so changing
 	// one annotation's type never rewrites a sibling whose id extends this one
@@ -41,7 +42,13 @@ export const replaceAnnotationType = (
 		const splitAt = match.index + match[0].length;
 		const head = block.slice(0, splitAt);
 		const tail = block.slice(splitAt);
-		return head + tail.replace(CALLOUT_HEADER_PATTERN, `$<prefix>[!${newTypeId}]${label}`);
+		return (
+			head +
+			tail.replace(
+				CALLOUT_HEADER_PATTERN,
+				(_header, prefix: string) => `${prefix}[!${newTypeId}]${label}`
+			)
+		);
 	});
 	return result.join("\n---\n");
 };

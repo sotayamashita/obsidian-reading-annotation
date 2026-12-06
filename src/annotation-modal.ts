@@ -1,7 +1,7 @@
 import type { App } from "obsidian";
 import { ButtonComponent, Modal, Notice, Setting } from "obsidian";
 
-import { ANNOTATION_TYPES, getAnnotationType } from "./annotation-types";
+import { getAnnotationType } from "./annotation-types";
 import type { AnnotationType } from "./annotation-types";
 import { truncateQuote } from "./truncate-quote";
 
@@ -14,6 +14,7 @@ interface ExistingAnnotation {
 const PREVIEW_MAX_LENGTH = 200;
 
 export class AnnotationModal extends Modal {
+	private readonly types: readonly AnnotationType[];
 	private selectedType: AnnotationType | undefined;
 	private comment = "";
 	private busy = false;
@@ -24,13 +25,15 @@ export class AnnotationModal extends Modal {
 	constructor(
 		app: App,
 		selectedText: string,
+		types: readonly AnnotationType[],
 		onSubmit: (annotationType: AnnotationType, comment: string) => Promise<void>,
 		existing?: ExistingAnnotation
 	) {
 		super(app);
+		this.types = types;
 		this.existing = existing;
 		if (existing) {
-			this.selectedType = getAnnotationType(existing.type);
+			this.selectedType = getAnnotationType(existing.type, types);
 			this.comment = existing.comment;
 		}
 		this.selectedText = selectedText;
@@ -50,12 +53,12 @@ export class AnnotationModal extends Modal {
 
 		new Setting(contentEl).setName("Type").addDropdown((dropdown) => {
 			dropdown.addOption("", "Select a type");
-			for (const t of ANNOTATION_TYPES) {
+			for (const t of this.types) {
 				dropdown.addOption(t.id, t.label);
 			}
 			dropdown.setValue(this.selectedType?.id ?? "");
 			dropdown.onChange((value) => {
-				this.selectedType = getAnnotationType(value);
+				this.selectedType = getAnnotationType(value, this.types);
 			});
 		});
 

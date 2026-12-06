@@ -163,7 +163,10 @@ type: reading-annotation
 			expect(editor.rerender).not.toHaveBeenCalled();
 			expect(empty.rerender).not.toHaveBeenCalled();
 			await plugin.setAnnotationDirectory("Another/Folder/");
-			expect(plugin.saveData).toHaveBeenCalledWith({ annotationDirectory: "Another/Folder" });
+			expect(plugin.saveData).toHaveBeenCalledWith({
+				annotationDirectory: "Another/Folder",
+				annotationTypes: plugin.annotationTypes,
+			});
 			expect(plugin.annotationDirectory).toBe("Another/Folder");
 			expect(await countHighlights(processor, "notes/Editor.md")).toBe(0);
 			expect(await countHighlights(processor, "notes/Preview.md")).toBe(0);

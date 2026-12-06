@@ -3,7 +3,8 @@ import type { Editor } from "obsidian";
 import { FileView, MarkdownView, Plugin, TFile } from "obsidian";
 
 import { openAnnotationModal, showNotice } from "./annotate";
-import { ANNOTATION_DIR, isAnnotationPath } from "./annotation-types";
+import { ANNOTATION_DIR, getAnnotationType, isAnnotationPath } from "./annotation-types";
+import type { AnnotationType } from "./annotation-types";
 import { AnnotationView, VIEW_TYPE_ANNOTATION } from "./annotation-view";
 import { getAnnotationPath } from "./annotation-writer";
 import { createHighlightExtension, dispatchRefreshHighlights } from "./highlight-editor";
@@ -12,52 +13,61 @@ import { createHighlightStore } from "./highlight-store";
 import type { HighlightStore } from "./highlight-store";
 import { registerPdfMenu } from "./pdf-menu";
 import { trackPdfSelection } from "./pdf-selection";
-import { AnnotationSettingTab, normalizeAnnotationDirectory, hasStoredDirectory } from "./settings";
+import {
+	AnnotationSettingTab,
+	normalizeAnnotationDirectory,
+	readAnnotationSettings,
+	isLabelColor,
+	isLabelText,
+} from "./settings";
 
 const getEditorView = (editor: Editor & { readonly cm?: EditorView }): EditorView | null =>
 	editor.cm ?? null;
 
+const refreshHighlights = (mdView: MarkdownView): void => {
+	// Refresh the editor decorations even while the editor is hidden
+	// behind reading mode, so switching back shows fresh highlights.
+	const cmView = getEditorView(mdView.editor);
+	if (cmView) {
+		dispatchRefreshHighlights(cmView);
+	}
+	// Reading mode is rendered by post-processors, which the CM
+	// dispatch does not re-run — re-render the preview as well.
+	if (mdView.getMode() === "preview") {
+		mdView.previewMode.rerender(true);
+	}
+};
+
 export default class ReadingAnnotationPlugin extends Plugin {
 	annotationDirectory = ANNOTATION_DIR;
+	annotationTypes: readonly AnnotationType[] = [];
+	private pendingSave = Promise.resolve();
 	private store!: HighlightStore;
 	private pdfSelection!: ReturnType<typeof trackPdfSelection>;
 
 	override async onload(): Promise<void> {
-		const data: unknown = await this.loadData();
-		this.annotationDirectory = normalizeAnnotationDirectory(
-			hasStoredDirectory(data) ? data.annotationDirectory : null
-		);
+		const settings = await readAnnotationSettings(this);
+		this.annotationDirectory = settings.annotationDirectory;
+		this.annotationTypes = settings.annotationTypes;
 		this.addSettingTab(new AnnotationSettingTab(this.app, this));
 
 		const getDirectory = () => this.annotationDirectory;
 		this.pdfSelection = trackPdfSelection(this);
-		registerPdfMenu(this, getDirectory);
+		registerPdfMenu(this);
 		const store = createHighlightStore(this.app.vault, getDirectory);
 		this.store = store;
-		this.registerView(
-			VIEW_TYPE_ANNOTATION,
-			(leaf) => new AnnotationView(leaf, store, getDirectory)
-		);
+		this.registerView(VIEW_TYPE_ANNOTATION, (leaf) => new AnnotationView(leaf, store, this));
 
-		this.registerMarkdownPostProcessor(highlightPostProcessor(store, getDirectory));
-		this.registerEditorExtension(createHighlightExtension(store, getDirectory));
+		const getColor = (id: string) => getAnnotationType(id, this.annotationTypes)?.color;
+		this.registerMarkdownPostProcessor(highlightPostProcessor(store, getDirectory, getColor));
+		this.registerEditorExtension(createHighlightExtension(store, getDirectory, getColor));
 
 		const dispatchToFile = (path: string): void => {
 			for (const mdView of this.openMarkdownViews()) {
 				if (mdView.file?.path !== path) {
 					continue;
 				}
-				// Refresh the editor decorations even while the editor is hidden
-				// behind reading mode, so switching back shows fresh highlights.
-				const cmView = getEditorView(mdView.editor);
-				if (cmView) {
-					dispatchRefreshHighlights(cmView);
-				}
-				// Reading mode is rendered by post-processors, which the CM
-				// dispatch does not re-run — re-render the preview as well.
-				if (mdView.getMode() === "preview") {
-					mdView.previewMode.rerender(true);
-				}
+				refreshHighlights(mdView);
 			}
 		};
 
@@ -154,7 +164,7 @@ export default class ReadingAnnotationPlugin extends Plugin {
 						.setIcon("message-square")
 						.onClick(() => {
 							if (view instanceof MarkdownView) {
-								openAnnotationModal(this.app, selection, view.file, getDirectory());
+								openAnnotationModal(this, selection, view.file);
 							}
 						});
 				});
@@ -162,17 +172,61 @@ export default class ReadingAnnotationPlugin extends Plugin {
 		);
 	}
 
+	private async queueSave(save: () => Promise<void>): Promise<void> {
+		const previous = this.pendingSave;
+		this.pendingSave = (async () => {
+			try {
+				await previous;
+			} catch {
+				// The caller handles its own save error. Later changes can still be saved.
+			}
+			await save();
+		})();
+		await this.pendingSave;
+	}
+
 	async setAnnotationDirectory(value: string): Promise<void> {
 		const directory = normalizeAnnotationDirectory(value);
-		if (directory === this.annotationDirectory) {
-			return;
+		await this.queueSave(async () => {
+			if (directory === this.annotationDirectory) {
+				return;
+			}
+			await this.saveData({
+				annotationDirectory: directory,
+				annotationTypes: this.annotationTypes,
+			});
+			this.annotationDirectory = directory;
+			await this.refreshOpenNotes();
+			this.refreshPanels();
+		});
+	}
+
+	async saveLabel(id: string, label: string, color: string): Promise<void> {
+		if (!isLabelText(label) || !isLabelColor(color)) {
+			throw new Error("Enter a label name and choose a color.");
 		}
+		await this.queueSave(async () => {
+			const types = [...this.annotationTypes];
+			const index = types.findIndex((type) => type.id === id);
+			const type = { color, icon: types[index]?.icon ?? "tag", id, label: label.trim() };
+			if (index === -1) {
+				types.push(type);
+			} else {
+				types[index] = type;
+			}
+			await this.saveData({
+				annotationDirectory: this.annotationDirectory,
+				annotationTypes: types,
+			});
+			this.annotationTypes = types;
+			for (const view of this.openMarkdownViews()) {
+				refreshHighlights(view);
+			}
+			this.refreshPanels();
+		});
+	}
 
-		await this.saveData({ annotationDirectory: directory });
-		this.annotationDirectory = directory;
-
-		await this.refreshOpenNotes();
-
+	private refreshPanels(): void {
 		for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_ANNOTATION)) {
 			if (leaf.view instanceof AnnotationView) {
 				leaf.view.refresh();
@@ -218,12 +272,7 @@ export default class ReadingAnnotationPlugin extends Plugin {
 		const markdown = workspace.getActiveViewOfType(MarkdownView);
 		if (markdown) {
 			if (!checking) {
-				openAnnotationModal(
-					this.app,
-					markdown.editor.getSelection(),
-					markdown.file,
-					this.annotationDirectory
-				);
+				openAnnotationModal(this, markdown.editor.getSelection(), markdown.file);
 			}
 			return true;
 		}
@@ -233,13 +282,7 @@ export default class ReadingAnnotationPlugin extends Plugin {
 		}
 		const selection = this.pdfSelection(view);
 		if (selection && !checking) {
-			openAnnotationModal(
-				this.app,
-				selection.text,
-				view.file,
-				this.annotationDirectory,
-				selection.link
-			);
+			openAnnotationModal(this, selection.text, view.file, selection.link);
 		}
 		return Boolean(selection);
 	}

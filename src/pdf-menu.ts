@@ -1,17 +1,16 @@
 import { around } from "monkey-around";
 import { FileView, Menu } from "obsidian";
-import type { App, Plugin } from "obsidian";
 
 import { openAnnotationModal } from "./annotate";
+import type ReadingAnnotationPlugin from "./main";
 import { getPdfSelection } from "./pdf-selection";
 
 const addPdfAction = (
-	app: App,
+	plugin: ReadingAnnotationPlugin,
 	menu: Menu,
-	target: EventTarget | null,
-	getDirectory: () => string
+	target: EventTarget | null
 ): void => {
-	for (const { view } of app.workspace.getLeavesOfType("pdf")) {
+	for (const { view } of plugin.app.workspace.getLeavesOfType("pdf")) {
 		if (!(view instanceof FileView) || !view.file) {
 			continue;
 		}
@@ -30,13 +29,7 @@ const addPdfAction = (
 					.setTitle("Annotate")
 					.setIcon("message-square")
 					.onClick(() => {
-						openAnnotationModal(
-							app,
-							selection.text,
-							file,
-							getDirectory(),
-							selection.link
-						);
+						openAnnotationModal(plugin, selection.text, file, selection.link);
 					});
 			});
 		}
@@ -44,14 +37,14 @@ const addPdfAction = (
 	}
 };
 
-export const registerPdfMenu = (plugin: Plugin, getDirectory: () => string): void => {
+export const registerPdfMenu = (plugin: ReadingAnnotationPlugin): void => {
 	// The PDF viewer creates its own Menu without emitting editor-menu.
 	plugin.register(
 		around(Menu.prototype, {
 			showAtMouseEvent: (next) =>
 				function showPdfMenu(this: Menu, event: MouseEvent) {
 					if (event.type === "contextmenu") {
-						addPdfAction(plugin.app, this, event.target, getDirectory);
+						addPdfAction(plugin, this, event.target);
 					}
 					return next.call(this, event);
 				},

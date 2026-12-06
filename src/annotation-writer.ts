@@ -64,7 +64,7 @@ export const toBlockquote = (text: string): string =>
 
 export const formatEntry = (
 	selectedText: string,
-	annotationType: AnnotationType,
+	annotationType: Pick<AnnotationType, "id" | "label">,
 	comment: string,
 	blockId: string = generateBlockId(selectedText)
 ): string => {
@@ -90,7 +90,7 @@ const appendUniqueEntry = async (
 	file: TFile,
 	sourcePath: string,
 	selectedText: string,
-	annotationType: AnnotationType,
+	annotationType: Pick<AnnotationType, "id" | "label">,
 	comment: string
 ): Promise<void> => {
 	await vault.process(file, (existingContent) => {
@@ -115,7 +115,7 @@ export const writeAnnotation = async (
 	vault: AnnotationVault,
 	sourcePath: string,
 	selectedText: string,
-	annotationType: AnnotationType,
+	annotationType: Pick<AnnotationType, "id" | "label">,
 	comment: string,
 	directory = ANNOTATION_DIR
 ): Promise<void> => {

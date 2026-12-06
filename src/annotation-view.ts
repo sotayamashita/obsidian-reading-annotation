@@ -4,10 +4,11 @@ import type { WorkspaceLeaf } from "obsidian";
 import { renderHeader } from "./annotation-header";
 import { AnnotationModal } from "./annotation-modal";
 import type { AnnotationEntry } from "./annotation-parser";
-import { ANNOTATION_DIR, ANNOTATION_TYPES, getAnnotationType } from "./annotation-types";
+import { badgeTextColor, getAnnotationType } from "./annotation-types";
 import { changeAnnotation, replaceAnnotationType } from "./annotation-updater";
 import { getAnnotationPath } from "./annotation-writer";
 import type { HighlightStore } from "./highlight-store";
+import type ReadingAnnotationPlugin from "./main";
 import { openPdfLink } from "./pdf-link";
 import { truncateQuote } from "./truncate-quote";
 
@@ -17,7 +18,7 @@ const DEBOUNCE_MS = 300;
 
 export class AnnotationView extends ItemView {
 	private readonly store: HighlightStore;
-	private readonly getDirectory: () => string;
+	private readonly plugin: ReadingAnnotationPlugin;
 	private lastFilePath: string | null = null;
 	private pendingFlashBlockId: string | null = null;
 	private renderComponent: Component | null = null;
@@ -25,10 +26,10 @@ export class AnnotationView extends ItemView {
 		this.refresh();
 	}, DEBOUNCE_MS);
 
-	constructor(leaf: WorkspaceLeaf, store: HighlightStore, getDirectory = () => ANNOTATION_DIR) {
+	constructor(leaf: WorkspaceLeaf, store: HighlightStore, plugin: ReadingAnnotationPlugin) {
 		super(leaf);
 		this.store = store;
-		this.getDirectory = getDirectory;
+		this.plugin = plugin;
 	}
 
 	private readonly title = "Annotations";
@@ -103,7 +104,7 @@ export class AnnotationView extends ItemView {
 			return;
 		}
 
-		const annotationPath = getAnnotationPath(activeFile.path, this.getDirectory());
+		const annotationPath = getAnnotationPath(activeFile.path, this.plugin.annotationDirectory);
 		const annotationFile = this.app.vault.getAbstractFileByPath(annotationPath);
 		const editableFile = annotationFile instanceof TFile ? annotationFile : null;
 
@@ -135,6 +136,7 @@ export class AnnotationView extends ItemView {
 		new AnnotationModal(
 			this.app,
 			entry.quote,
+			this.plugin.annotationTypes,
 			async (type, value) => {
 				const fullComment = [value, sourceLink?.groups?.["link"]]
 					.filter(Boolean)
@@ -173,10 +175,14 @@ export class AnnotationView extends ItemView {
 		if (entry.blockId && editableFile) {
 			badgeClasses.push("reading-annotation-badge-interactive");
 		}
-		const typeLabel = getAnnotationType(entry.type)?.label ?? entry.type;
+		const type = getAnnotationType(entry.type, this.plugin.annotationTypes);
+		if (type) {
+			card.style.setProperty("--ra-label-color", type.color);
+			card.style.setProperty("--ra-badge-text", badgeTextColor(type.color));
+		}
 		const badge = cardHeader.createEl("span", {
 			cls: badgeClasses,
-			text: typeLabel,
+			text: type?.label ?? entry.type,
 		});
 
 		if (entry.blockId && editableFile) {
@@ -184,7 +190,7 @@ export class AnnotationView extends ItemView {
 			badge.setAttribute("aria-label", "Change annotation type");
 			badge.addEventListener("click", (e) => {
 				const menu = new Menu();
-				for (const t of ANNOTATION_TYPES) {
+				for (const t of this.plugin.annotationTypes) {
 					if (t.id === entry.type) {
 						continue;
 					}
@@ -194,7 +200,12 @@ export class AnnotationView extends ItemView {
 							.onClick(() => {
 								this.pendingFlashBlockId = entry.blockId;
 								void this.app.vault.process(editableFile, (data) =>
-									replaceAnnotationType(data, entry.blockId, t.id)
+									replaceAnnotationType(
+										data,
+										entry.blockId,
+										t.id,
+										this.plugin.annotationTypes
+									)
 								);
 							});
 					});

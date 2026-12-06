@@ -1,4 +1,4 @@
-import { ANNOTATION_DIR, isAnnotationPath } from "./annotation-types";
+import { ANNOTATION_DIR, getAnnotationType, isAnnotationPath } from "./annotation-types";
 import type { HighlightStore } from "./highlight-store";
 import { findAnnotationRanges, highlightClass } from "./text-match";
 
@@ -30,7 +30,8 @@ const wrapMatchInSegments = (
 	segments: TextSegment[],
 	matchStart: number,
 	matchEnd: number,
-	cssClass: string
+	cssClass: string,
+	color: string | undefined
 ): void => {
 	for (const segment of segments) {
 		const { ownerDocument } = segment.node;
@@ -42,9 +43,10 @@ const wrapMatchInSegments = (
 		const overlapStart = Math.max(0, matchStart - segment.start);
 		const overlapEnd = Math.min(segment.text.length, matchEnd - segment.start);
 
+		const span = ownerDocument.createElement("span");
+		span.className = cssClass;
+		span.style.setProperty("--ra-label-color", color ?? "var(--text-muted)");
 		if (overlapStart === 0 && overlapEnd === segment.text.length) {
-			const span = ownerDocument.createElement("span");
-			span.className = cssClass;
 			segment.node.parentNode?.replaceChild(span, segment.node);
 			span.append(segment.node);
 		} else {
@@ -58,8 +60,6 @@ const wrapMatchInSegments = (
 				frag.append(before);
 			}
 
-			const span = ownerDocument.createElement("span");
-			span.className = cssClass;
 			span.textContent = match;
 			frag.append(span);
 
@@ -75,7 +75,8 @@ const wrapMatchInSegments = (
 export const highlightPostProcessor =
 	(
 		store: Pick<HighlightStore, "getAnnotations">,
-		getDirectory = () => ANNOTATION_DIR
+		getDirectory = () => ANNOTATION_DIR,
+		getColor: (id: string) => string | undefined = (id) => getAnnotationType(id)?.color
 	): ((el: HTMLElement, ctx: { sourcePath: string }) => void) =>
 	(el: HTMLElement, ctx: { sourcePath: string }) => {
 		if (isAnnotationPath(ctx.sourcePath, getDirectory())) {
@@ -110,7 +111,8 @@ export const highlightPostProcessor =
 				collectTextSegments(el),
 				range.from,
 				range.to,
-				highlightClass(range.type)
+				highlightClass(range.type),
+				getColor(range.type)
 			);
 			lastTo = range.to;
 		}

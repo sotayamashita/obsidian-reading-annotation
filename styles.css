@@ -1,20 +1,3 @@
-/*
- * Per-type tokens. Badge and highlight styles derive from these, so changing
- * a tag's color only requires editing one line here.
- */
-body {
-	--ra-color-surprise: var(--color-yellow);
-	--ra-color-surprise-rgb: var(--color-yellow-rgb);
-	--ra-color-resonance: var(--color-pink);
-	--ra-color-resonance-rgb: var(--color-pink-rgb);
-	--ra-color-question: var(--color-blue);
-	--ra-color-question-rgb: var(--color-blue-rgb);
-	--ra-color-caution: var(--color-orange);
-	--ra-color-caution-rgb: var(--color-orange-rgb);
-	--ra-color-important: var(--color-red);
-	--ra-color-important-rgb: var(--color-red-rgb);
-}
-
 .reading-annotation-empty {
 	color: var(--text-muted);
 	padding: var(--size-4-4);
@@ -59,16 +42,10 @@ body {
  * system. Low-priority tags (note, surprise, resonance) intentionally stay
  * neutral to preserve the contrast.
  */
-.reading-annotation-card-important {
-	background: rgba(var(--ra-color-important-rgb), 0.08);
-}
-
-.reading-annotation-card-caution {
-	background: rgba(var(--ra-color-caution-rgb), 0.08);
-}
-
+.reading-annotation-card-important,
+.reading-annotation-card-caution,
 .reading-annotation-card-question {
-	background: rgba(var(--ra-color-question-rgb), 0.08);
+	background: color-mix(in srgb, var(--ra-label-color) 8%, transparent);
 }
 
 /*
@@ -119,7 +96,8 @@ body {
 	padding: 1px var(--size-4-2);
 	border-radius: var(--radius-s);
 	font-weight: var(--font-semibold);
-	color: var(--text-on-accent);
+	color: var(--ra-badge-text, var(--text-normal));
+	background: var(--ra-label-color, var(--background-modifier-border));
 }
 
 /*
@@ -132,36 +110,10 @@ body {
  */
 .reading-annotation-badge-interactive {
 	cursor: pointer;
-	transition: filter 120ms ease-out;
 }
 
 .reading-annotation-badge-interactive:hover {
-	filter: brightness(1.1);
-}
-
-.reading-annotation-badge-surprise {
-	background: var(--ra-color-surprise);
-}
-
-.reading-annotation-badge-resonance {
-	background: var(--ra-color-resonance);
-}
-
-.reading-annotation-badge-question {
-	background: var(--ra-color-question);
-}
-
-.reading-annotation-badge-caution {
-	background: var(--ra-color-caution);
-}
-
-.reading-annotation-badge-important {
-	background: var(--ra-color-important);
-}
-
-.reading-annotation-badge-note {
-	background: var(--background-modifier-border);
-	color: var(--text-muted);
+	text-decoration: underline;
 }
 
 /*
@@ -209,36 +161,9 @@ body {
 .reading-annotation-hl {
 	border-radius: 2px;
 	padding: 1px 0;
-}
-
-.reading-annotation-hl-surprise {
-	background: rgba(var(--ra-color-surprise-rgb), 0.2);
-	border-bottom: 2px solid rgba(var(--ra-color-surprise-rgb), 0.6);
-}
-
-.reading-annotation-hl-resonance {
-	background: rgba(var(--ra-color-resonance-rgb), 0.2);
-	border-bottom: 2px solid rgba(var(--ra-color-resonance-rgb), 0.6);
-}
-
-.reading-annotation-hl-question {
-	background: rgba(var(--ra-color-question-rgb), 0.2);
-	border-bottom: 2px solid rgba(var(--ra-color-question-rgb), 0.6);
-}
-
-.reading-annotation-hl-caution {
-	background: rgba(var(--ra-color-caution-rgb), 0.2);
-	border-bottom: 2px solid rgba(var(--ra-color-caution-rgb), 0.6);
-}
-
-.reading-annotation-hl-important {
-	background: rgba(var(--ra-color-important-rgb), 0.2);
-	border-bottom: 2px solid rgba(var(--ra-color-important-rgb), 0.6);
-}
-
-.reading-annotation-hl-note {
-	background: var(--background-modifier-hover);
-	border-bottom: 2px solid var(--background-modifier-border);
+	background: color-mix(in srgb, var(--ra-label-color, var(--text-muted)) 20%, transparent);
+	border-bottom: 2px solid
+		color-mix(in srgb, var(--ra-label-color, var(--text-muted)) 70%, transparent);
 }
 
 .reading-annotation-comment-input {

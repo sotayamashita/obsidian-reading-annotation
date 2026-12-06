@@ -26,6 +26,13 @@ describe("replaceAnnotationType", () => {
 		expect(result).toContain("> My comment");
 	});
 
+	it("writes a custom label with literal replacement characters", () => {
+		const label = { color: "#123456", icon: "tag", id: "label123", label: "費用 $& $$" };
+		const result = replaceAnnotationType(sampleContent, "ann-abc123", label.id, [label]);
+		expect(result).toContain("> [!label123] 費用 $& $$");
+		expect(parseAnnotationFile(result)[0]?.type).toBe(label.id);
+	});
+
 	it("returns content unchanged for non-matching block ID", () => {
 		const result = replaceAnnotationType(sampleContent, "ann-nonexistent", "question");
 		expect(result).toBe(sampleContent);

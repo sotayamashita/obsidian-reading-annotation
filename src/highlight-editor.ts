@@ -4,7 +4,7 @@ import { Decoration, ViewPlugin } from "@codemirror/view";
 import type { DecorationSet, EditorView, ViewUpdate } from "@codemirror/view";
 import { editorInfoField } from "obsidian";
 
-import { ANNOTATION_DIR, isAnnotationPath } from "./annotation-types";
+import { ANNOTATION_DIR, getAnnotationType, isAnnotationPath } from "./annotation-types";
 import type { HighlightStore } from "./highlight-store";
 import { findAnnotationRanges, highlightClass } from "./text-match";
 
@@ -16,7 +16,8 @@ export const dispatchRefreshHighlights = (view: EditorView): void => {
 
 export const createHighlightExtension = (
 	store: HighlightStore,
-	getDirectory = () => ANNOTATION_DIR
+	getDirectory = () => ANNOTATION_DIR,
+	getColor: (id: string) => string | undefined = (id) => getAnnotationType(id)?.color
 ): Extension => {
 	const buildDecorations = (view: EditorView): DecorationSet => {
 		const info = view.state.field(editorInfoField);
@@ -45,6 +46,9 @@ export const createHighlightExtension = (
 				range.from,
 				range.to,
 				Decoration.mark({
+					attributes: {
+						style: `--ra-label-color: ${getColor(range.type) ?? "var(--text-muted)"}`,
+					},
 					class: highlightClass(range.type),
 				})
 			);
