@@ -92,6 +92,7 @@ type: reading-annotation
 					on: vi.fn(),
 				},
 				workspace: {
+					ensureSideLeaf: vi.fn().mockResolvedValue(new WorkspaceLeaf()),
 					getLeavesOfType: () => [],
 					iterateAllLeaves: (visit: (leaf: WorkspaceLeaf) => void) => {
 						for (const leaf of leaves) {
@@ -117,6 +118,7 @@ type: reading-annotation
 			});
 			await plugin.onload();
 			if (!ready) {
+				expect(app.workspace.ensureSideLeaf).not.toHaveBeenCalled();
 				expect(cachedRead).not.toHaveBeenCalled();
 				const [listener] = onLayoutReady.mock.calls[0] ?? [];
 				if (!listener) {
@@ -124,6 +126,11 @@ type: reading-annotation
 				}
 				listener();
 			}
+			expect(app.workspace.ensureSideLeaf).toHaveBeenCalledExactlyOnceWith(
+				"reading-annotation-view",
+				"right",
+				{ active: false, reveal: false }
+			);
 			await vi.waitFor(() => {
 				expect(duplicate.dispatch).toHaveBeenCalledTimes(1);
 			});

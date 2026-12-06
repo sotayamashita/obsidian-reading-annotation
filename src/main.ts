@@ -63,6 +63,10 @@ export default class ReadingAnnotationPlugin extends Plugin {
 		this.register(store.onDidChange(dispatchToFile));
 
 		this.app.workspace.onLayoutReady(() => {
+			void this.app.workspace.ensureSideLeaf(VIEW_TYPE_ANNOTATION, "right", {
+				active: false,
+				reveal: false,
+			});
 			void this.refreshOpenNotes();
 		});
 
