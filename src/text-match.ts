@@ -42,12 +42,11 @@ const buildPositionMap = (original: string): number[] => {
 	return pos;
 };
 
-export const mapNormalizedRange = (
-	originalText: string,
+const mapWithPositions = (
+	pos: number[],
 	normalizedStart: number,
 	normalizedEnd: number
 ): { from: number; to: number } | null => {
-	const pos = buildPositionMap(originalText);
 	const maxNormalized = pos.length - 1;
 	if (normalizedStart < 0 || normalizedEnd > maxNormalized || normalizedStart > normalizedEnd) {
 		return null;
@@ -57,42 +56,56 @@ export const mapNormalizedRange = (
 	return from === undefined || to === undefined ? null : { from, to };
 };
 
+export const mapNormalizedRange = (
+	originalText: string,
+	normalizedStart: number,
+	normalizedEnd: number
+): { from: number; to: number } | null =>
+	mapWithPositions(buildPositionMap(originalText), normalizedStart, normalizedEnd);
+
+export interface AnnotationRange {
+	from: number;
+	to: number;
+	type: string;
+}
+
+export const highlightClass = (type: string): string =>
+	`reading-annotation-hl reading-annotation-hl-${type}`;
+
 /**
- * Find every occurrence of `normalizedQuote` within `normalizedDoc` and map each
- * back to an original-text range (shifted by `offset`). Shared by the editor
- * decorations and the reading-mode post-processor so the match semantics stay
- * in one place.
+ * Find every occurrence of every entry's quote within `docText` (whitespace-
+ * insensitive) and return the original-text ranges sorted in document order.
+ * Shared by the editor decorations and the reading-mode post-processor so the
+ * match semantics stay in one place.
  */
-export const findQuoteRanges = (
-	normalizedDoc: string,
-	docText: string,
-	normalizedQuote: string,
-	offset: number
-): { from: number; to: number }[] => {
-	const ranges: { from: number; to: number }[] = [];
+export const findAnnotationRanges = (
+	entries: readonly { quote: string; type: string }[],
+	docText: string
+): AnnotationRange[] => {
+	const normalizedDoc = normalizeWhitespace(docText);
+	const pos = buildPositionMap(docText);
+	const ranges: AnnotationRange[] = [];
 
-	let searchFrom = 0;
-	while (searchFrom < normalizedDoc.length) {
-		const matchIndex = normalizedDoc.indexOf(normalizedQuote, searchFrom);
-		if (matchIndex === -1) {
-			break;
+	for (const entry of entries) {
+		const normalizedQuote = normalizeWhitespace(entry.quote);
+		if (normalizedQuote === "") {
+			continue;
 		}
 
-		const originalRange = mapNormalizedRange(
-			docText,
-			matchIndex,
-			matchIndex + normalizedQuote.length
-		);
-
-		if (originalRange) {
-			ranges.push({
-				from: originalRange.from + offset,
-				to: originalRange.to + offset,
-			});
+		let searchFrom = 0;
+		while (searchFrom < normalizedDoc.length) {
+			const matchIndex = normalizedDoc.indexOf(normalizedQuote, searchFrom);
+			if (matchIndex === -1) {
+				break;
+			}
+			const range = mapWithPositions(pos, matchIndex, matchIndex + normalizedQuote.length);
+			if (range) {
+				ranges.push({ ...range, type: entry.type });
+			}
+			searchFrom = matchIndex + normalizedQuote.length;
 		}
-
-		searchFrom = matchIndex + normalizedQuote.length;
 	}
 
+	ranges.sort((a, b) => a.from - b.from || a.to - b.to);
 	return ranges;
 };

@@ -38,13 +38,9 @@ export default class ReadingAnnotationPlugin extends Plugin {
 		this.registerEditorExtension(createHighlightExtension(store, getDirectory));
 
 		const dispatchToFile = (path: string): void => {
-			this.app.workspace.iterateAllLeaves((leaf) => {
-				if (!(leaf.view instanceof MarkdownView)) {
-					return;
-				}
-				const mdView = leaf.view;
+			for (const mdView of this.openMarkdownViews()) {
 				if (mdView.file?.path !== path) {
-					return;
+					continue;
 				}
 				// Refresh the editor decorations even while the editor is hidden
 				// behind reading mode, so switching back shows fresh highlights.
@@ -57,7 +53,7 @@ export default class ReadingAnnotationPlugin extends Plugin {
 				if (mdView.getMode() === "preview") {
 					mdView.previewMode.rerender(true);
 				}
-			});
+			}
 		};
 
 		this.register(store.onDidChange(dispatchToFile));
@@ -71,15 +67,15 @@ export default class ReadingAnnotationPlugin extends Plugin {
 		// modified, deleted, or renamed — not just the active one, so split
 		// panes and background notes stay in sync with what is on disk.
 		const refreshAffectedSources = (annotationPath: string): void => {
-			this.app.workspace.iterateAllLeaves((leaf) => {
-				if (!(leaf.view instanceof MarkdownView)) {
-					return;
-				}
-				const { file } = leaf.view;
+			const sourcePaths = new Set<string>();
+			for (const { file } of this.openMarkdownViews()) {
 				if (file && getAnnotationPath(file.path, getDirectory()) === annotationPath) {
-					void store.refreshForPath(file.path);
+					sourcePaths.add(file.path);
 				}
-			});
+			}
+			for (const path of sourcePaths) {
+				void store.refreshForPath(path);
+			}
 		};
 
 		// Only annotation-file changes affect highlights; a non-annotation path
@@ -206,16 +202,26 @@ export default class ReadingAnnotationPlugin extends Plugin {
 
 	private async refreshOpenNotes(): Promise<void> {
 		const paths = new Set<string>();
-		this.app.workspace.iterateAllLeaves((leaf) => {
-			if (leaf.view instanceof MarkdownView && leaf.view.file) {
-				paths.add(leaf.view.file.path);
+		for (const { file } of this.openMarkdownViews()) {
+			if (file) {
+				paths.add(file.path);
 			}
-		});
+		}
 		await Promise.all(
 			[...paths].map(async (path) => {
 				await this.store.refreshForPath(path);
 			})
 		);
+	}
+
+	private openMarkdownViews(): MarkdownView[] {
+		const views: MarkdownView[] = [];
+		this.app.workspace.iterateAllLeaves((leaf) => {
+			if (leaf.view instanceof MarkdownView) {
+				views.push(leaf.view);
+			}
+		});
+		return views;
 	}
 
 	private async activateView(): Promise<void> {

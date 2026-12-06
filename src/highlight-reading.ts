@@ -1,6 +1,6 @@
 import { ANNOTATION_DIR, isAnnotationPath } from "./annotation-types";
 import type { HighlightStore } from "./highlight-store";
-import { findQuoteRanges, normalizeWhitespace } from "./text-match";
+import { findAnnotationRanges, highlightClass } from "./text-match";
 
 interface TextSegment {
 	node: Text;
@@ -92,35 +92,26 @@ export const highlightPostProcessor =
 			return;
 		}
 
-		const fullText = segments.map((s) => s.text).join("");
-		const normalizedFull = normalizeWhitespace(fullText);
-
 		// Collect every match range first (all entries, every occurrence) against
 		// the stable full text, before any DOM mutation.
-		const ranges: { from: number; to: number; type: string }[] = [];
-		for (const entry of entries) {
-			const normalizedQuote = normalizeWhitespace(entry.quote);
-			if (normalizedQuote === "") {
-				continue;
-			}
-
-			for (const range of findQuoteRanges(normalizedFull, fullText, normalizedQuote, 0)) {
-				ranges.push({ from: range.from, to: range.to, type: entry.type });
-			}
-		}
+		const fullText = segments.map((s) => s.text).join("");
+		const ranges = findAnnotationRanges(entries, fullText);
 
 		// Apply non-overlapping ranges. Re-collect segments before each wrap:
 		// wrapMatchInSegments replaces text nodes, so a cached segments array
 		// would point at detached nodes and silently drop a later highlight that
 		// lands in the same original text node.
-		ranges.sort((a, b) => a.from - b.from || a.to - b.to);
 		let lastTo = -1;
 		for (const range of ranges) {
 			if (range.from < lastTo) {
 				continue;
 			}
-			const cssClass = `reading-annotation-hl reading-annotation-hl-${range.type}`;
-			wrapMatchInSegments(collectTextSegments(el), range.from, range.to, cssClass);
+			wrapMatchInSegments(
+				collectTextSegments(el),
+				range.from,
+				range.to,
+				highlightClass(range.type)
+			);
 			lastTo = range.to;
 		}
 	};

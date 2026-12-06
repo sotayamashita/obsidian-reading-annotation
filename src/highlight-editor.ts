@@ -1,4 +1,4 @@
-import { RangeSetBuilder, StateEffect, StateField } from "@codemirror/state";
+import { RangeSetBuilder, StateEffect } from "@codemirror/state";
 import type { Extension } from "@codemirror/state";
 import { Decoration, ViewPlugin } from "@codemirror/view";
 import type { DecorationSet, EditorView, ViewUpdate } from "@codemirror/view";
@@ -6,23 +6,9 @@ import { editorInfoField } from "obsidian";
 
 import { ANNOTATION_DIR, isAnnotationPath } from "./annotation-types";
 import type { HighlightStore } from "./highlight-store";
-import { findQuoteRanges, normalizeWhitespace } from "./text-match";
+import { findAnnotationRanges, highlightClass } from "./text-match";
 
 const refreshHighlightsEffect = StateEffect.define();
-
-const refreshHighlightsField = StateField.define<number>({
-	create() {
-		return 0;
-	},
-	update(value, tr) {
-		for (const effect of tr.effects) {
-			if (effect.is(refreshHighlightsEffect)) {
-				return value + 1;
-			}
-		}
-		return value;
-	},
-});
 
 export const dispatchRefreshHighlights = (view: EditorView): void => {
 	view.dispatch({ effects: refreshHighlightsEffect.of(null) });
@@ -48,36 +34,18 @@ export const createHighlightExtension = (
 			return Decoration.none;
 		}
 
-		const allRanges: { from: number; to: number; type: string }[] = [];
-
 		// Search the whole document, not each visible range slice: a quote
 		// that straddles a viewport (or fold) boundary is split across
 		// slices and would otherwise never match.
-		const docText = view.state.doc.toString();
-		const normalizedDoc = normalizeWhitespace(docText);
-
-		for (const entry of entries) {
-			const normalizedQuote = normalizeWhitespace(entry.quote);
-			if (normalizedQuote === "") {
-				continue;
-			}
-
-			const ranges = findQuoteRanges(normalizedDoc, docText, normalizedQuote, 0);
-			for (const range of ranges) {
-				allRanges.push({ ...range, type: entry.type });
-			}
-		}
-
-		// CodeMirror requires decorations in document order
-		allRanges.sort((a, b) => a.from - b.from || a.to - b.to);
+		const ranges = findAnnotationRanges(entries, view.state.doc.toString());
 
 		const builder = new RangeSetBuilder<Decoration>();
-		for (const range of allRanges) {
+		for (const range of ranges) {
 			builder.add(
 				range.from,
 				range.to,
 				Decoration.mark({
-					class: `reading-annotation-hl reading-annotation-hl-${range.type}`,
+					class: highlightClass(range.type),
 				})
 			);
 		}
@@ -111,5 +79,5 @@ export const createHighlightExtension = (
 		}
 	);
 
-	return [refreshHighlightsField, highlightPlugin];
+	return highlightPlugin;
 };
