@@ -1,19 +1,8 @@
-import { parseBlock } from "./annotation-parser";
+import { findBlockReference, parseBlock } from "./annotation-parser";
 import type { AnnotationEntry } from "./annotation-parser";
 import type { AnnotationType } from "./annotation-types";
 import { getAnnotationType } from "./annotation-types";
 import { toBlockquote, CALLOUT_HEADER_PATTERN } from "./annotation-writer";
-
-const escapeRegExp = (text: string): string => {
-	let escaped = "";
-	for (const character of text) {
-		if (/[.*+?^${}()|[\]\\]/u.test(character)) {
-			escaped += "\\";
-		}
-		escaped += character;
-	}
-	return escaped;
-};
 
 export const replaceAnnotationType = (
 	content: string,
@@ -26,31 +15,29 @@ export const replaceAnnotationType = (
 	}
 	const newType = getAnnotationType(newTypeId, types);
 	const label = newType ? ` ${newType.label}` : "";
-	// Match the exact block-id token, not a prefix of a longer id, so changing
-	// one annotation's type never rewrites a sibling whose id extends this one
-	// (e.g. "ann-1" must not match "ann-1x").
-	const idRegex = new RegExp(`\\^${escapeRegExp(blockId)}(?![a-z0-9])`, "u");
-	const blocks = content.split(/\n---\n/u);
+	// Only the block reference in the quote identifies the owning annotation.
+	const blocks = content.split(/(?<divider>\r?\n---\r?\n)/u);
 	const result = blocks.map((block) => {
-		const match = idRegex.exec(block);
-		if (!match) {
+		const trimmed = block.trimStart();
+		const lines = trimmed.split("\n");
+		const reference = findBlockReference(lines);
+		if (reference?.id !== blockId) {
 			return block;
 		}
-		// The callout header always follows the block-id line, so only rewrite
-		// the part after the id. This avoids clobbering a quote line that itself
-		// starts with "[!word]" (which would destroy the quote and the ^id).
-		const splitAt = match.index + match[0].length;
-		const head = block.slice(0, splitAt);
-		const tail = block.slice(splitAt);
-		return (
-			head +
-			tail.replace(
-				CALLOUT_HEADER_PATTERN,
-				(_header, prefix: string) => `${prefix}[!${newTypeId}]${label}`
-			)
+		const header = lines.findIndex(
+			(line, index) => index > reference.index && CALLOUT_HEADER_PATTERN.test(line)
 		);
+		const line = lines[header];
+		if (line === undefined) {
+			return block;
+		}
+		lines[header] = line.replace(
+			CALLOUT_HEADER_PATTERN,
+			(_header, prefix: string) => `${prefix}[!${newTypeId}]${label}`
+		);
+		return block.slice(0, block.length - trimmed.length) + lines.join("\n");
 	});
-	return result.join("\n---\n");
+	return result.join("");
 };
 
 const findEntry = (parts: string[], entry: AnnotationEntry): number => {
