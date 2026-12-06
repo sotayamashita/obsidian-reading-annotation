@@ -15,5 +15,8 @@ export const ANNOTATION_TYPES = [
 	{ icon: "pencil", id: "note", label: "メモ" },
 ] as const satisfies readonly AnnotationType[];
 
+export const getAnnotationType = (id: string): AnnotationType | undefined =>
+	ANNOTATION_TYPES.find((t) => t.id === id);
+
 export const isAnnotationPath = (path: string, directory = ANNOTATION_DIR): boolean =>
 	path.startsWith(`${directory}/`);

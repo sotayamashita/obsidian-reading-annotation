@@ -3,7 +3,7 @@ import type { WorkspaceLeaf } from "obsidian";
 
 import { renderHeader } from "./annotation-header";
 import type { AnnotationEntry } from "./annotation-parser";
-import { ANNOTATION_DIR, ANNOTATION_TYPES } from "./annotation-types";
+import { ANNOTATION_DIR, ANNOTATION_TYPES, getAnnotationType } from "./annotation-types";
 import { replaceAnnotationType } from "./annotation-updater";
 import { getAnnotationPath } from "./annotation-writer";
 import type { HighlightStore } from "./highlight-store";
@@ -38,9 +38,9 @@ export const truncateQuote = (quote: string, limit: number): string => {
 		return quote;
 	}
 
+	const window = quote.slice(0, limit + 1);
 	let cut = -1;
 	for (const boundary of SENTENCE_BOUNDARIES) {
-		const window = quote.slice(0, limit + 1);
 		const idx = window.lastIndexOf(boundary);
 		if (idx !== -1) {
 			const end = idx + boundary.length;
@@ -79,10 +79,6 @@ export class AnnotationView extends ItemView {
 
 	override getDisplayText(): string {
 		return this.title;
-	}
-
-	override getIcon(): string {
-		return this.icon;
 	}
 
 	override async onOpen(): Promise<void> {
@@ -181,7 +177,7 @@ export class AnnotationView extends ItemView {
 			cardClasses.push("reading-annotation-card-flash");
 			this.pendingFlashBlockId = null;
 		}
-		const card = list.createDiv({ cls: cardClasses.join(" ") });
+		const card = list.createDiv({ cls: cardClasses });
 
 		const cardHeader = card.createDiv({ cls: "reading-annotation-card-header" });
 
@@ -189,9 +185,9 @@ export class AnnotationView extends ItemView {
 		if (entry.blockId && editableFile) {
 			badgeClasses.push("reading-annotation-badge-interactive");
 		}
-		const typeLabel = ANNOTATION_TYPES.find((t) => t.id === entry.type)?.label ?? entry.type;
+		const typeLabel = getAnnotationType(entry.type)?.label ?? entry.type;
 		const badge = cardHeader.createEl("span", {
-			cls: badgeClasses.join(" "),
+			cls: badgeClasses,
 			text: typeLabel,
 		});
 

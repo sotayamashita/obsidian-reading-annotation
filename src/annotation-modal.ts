@@ -1,7 +1,7 @@
 import type { App } from "obsidian";
 import { Modal, Setting } from "obsidian";
 
-import { ANNOTATION_TYPES } from "./annotation-types";
+import { ANNOTATION_TYPES, getAnnotationType } from "./annotation-types";
 import type { AnnotationType } from "./annotation-types";
 import { truncateQuote } from "./annotation-view";
 
@@ -40,8 +40,7 @@ export class AnnotationModal extends Modal {
 			}
 			dropdown.setValue(this.selectedType.id);
 			dropdown.onChange((value) => {
-				this.selectedType =
-					ANNOTATION_TYPES.find((t) => t.id === value) ?? ANNOTATION_TYPES[0];
+				this.selectedType = getAnnotationType(value) ?? ANNOTATION_TYPES[0];
 			});
 		});
 

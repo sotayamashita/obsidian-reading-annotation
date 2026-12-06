@@ -1,4 +1,4 @@
-import { ANNOTATION_TYPES } from "./annotation-types";
+import { getAnnotationType } from "./annotation-types";
 import { CALLOUT_HEADER_PATTERN } from "./annotation-writer";
 
 const escapeRegExp = (text: string): string => {
@@ -20,7 +20,7 @@ export const replaceAnnotationType = (
 	if (!blockId) {
 		return content;
 	}
-	const newType = ANNOTATION_TYPES.find((t) => t.id === newTypeId);
+	const newType = getAnnotationType(newTypeId);
 	const label = newType ? ` ${newType.label}` : "";
 	// Match the exact block-id token, not a prefix of a longer id, so changing
 	// one annotation's type never rewrites a sibling whose id extends this one
