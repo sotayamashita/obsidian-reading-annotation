@@ -61,6 +61,10 @@ describe("getAnnotationPath", () => {
 		expect(getAnnotationPath("40-raw/Article Title.md")).toBe("annotation/Article Title.md");
 	});
 
+	it("stores PDF annotations in a separate Markdown file", () => {
+		expect(getAnnotationPath("books/Example.pdf", "notes")).toBe("notes/Example.pdf.md");
+	});
+
 	it("handles nested paths", () => {
 		expect(getAnnotationPath("some/deep/path/file.md")).toBe("annotation/file.md");
 	});

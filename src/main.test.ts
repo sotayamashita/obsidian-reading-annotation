@@ -98,6 +98,7 @@ type: reading-annotation
 				},
 				workspace: {
 					ensureSideLeaf: vi.fn().mockResolvedValue(new WorkspaceLeaf()),
+					getActiveViewOfType: () => null,
 					getLeavesOfType: () => (ready ? [] : [restored]),
 					iterateAllLeaves: (visit: (leaf: WorkspaceLeaf) => void) => {
 						for (const leaf of leaves) {

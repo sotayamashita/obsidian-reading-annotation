@@ -7,6 +7,7 @@ import { ANNOTATION_DIR, ANNOTATION_TYPES, getAnnotationType } from "./annotatio
 import { replaceAnnotationType } from "./annotation-updater";
 import { getAnnotationPath } from "./annotation-writer";
 import type { HighlightStore } from "./highlight-store";
+import { openPdfLink } from "./pdf-link";
 
 export const VIEW_TYPE_ANNOTATION = "reading-annotation-view";
 
@@ -240,6 +241,19 @@ export class AnnotationView extends ItemView {
 		if (entry.comment) {
 			const commentEl = card.createDiv({
 				cls: "reading-annotation-comment",
+			});
+			commentEl.addEventListener("click", (event) => {
+				const link =
+					event.target instanceof
+					(commentEl.ownerDocument.defaultView?.Element ?? Element)
+						? event.target.closest<HTMLAnchorElement>("a.internal-link")
+						: null;
+				const target = link?.dataset["href"];
+				if (target !== undefined && /\.pdf#page=\d+/iu.test(target)) {
+					event.preventDefault();
+					event.stopPropagation();
+					void openPdfLink(this.app, target, annotationPath);
+				}
 			});
 			void MarkdownRenderer.render(
 				this.app,

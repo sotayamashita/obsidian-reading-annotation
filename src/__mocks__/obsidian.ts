@@ -4,6 +4,7 @@ export const App = vi.fn();
 export const WorkspaceLeaf = vi.fn();
 export const TFile = vi.fn();
 export const TFolder = vi.fn();
+export const FileView = vi.fn();
 export const MarkdownView = vi.fn();
 export const PluginSettingTab = vi.fn();
 export const ItemView = vi.fn();

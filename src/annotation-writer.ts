@@ -53,7 +53,7 @@ export const extractAnnotationSource = (content: string): string | null => {
 
 export const getAnnotationPath = (sourcePath: string, directory = ANNOTATION_DIR): string => {
 	const fileName = sourcePath.split("/").pop() ?? sourcePath;
-	return `${directory}/${fileName}`;
+	return `${directory}/${fileName}${/\.pdf$/iu.test(fileName) ? ".md" : ""}`;
 };
 
 export const toBlockquote = (text: string): string =>

@@ -1,6 +1,6 @@
 import type { EditorView } from "@codemirror/view";
-import type { Editor, MarkdownFileInfo } from "obsidian";
-import { MarkdownView, Plugin, TFile } from "obsidian";
+import type { Editor } from "obsidian";
+import { FileView, MarkdownView, Plugin, TFile } from "obsidian";
 
 import { openAnnotationModal, showNotice } from "./annotate";
 import { ANNOTATION_DIR, isAnnotationPath } from "./annotation-types";
@@ -10,6 +10,7 @@ import { createHighlightExtension, dispatchRefreshHighlights } from "./highlight
 import { highlightPostProcessor } from "./highlight-reading";
 import { createHighlightStore } from "./highlight-store";
 import type { HighlightStore } from "./highlight-store";
+import { trackPdfSelection } from "./pdf-selection";
 import { AnnotationSettingTab, normalizeAnnotationDirectory, hasStoredDirectory } from "./settings";
 
 const getEditorView = (editor: Editor & { readonly cm?: EditorView }): EditorView | null =>
@@ -18,6 +19,7 @@ const getEditorView = (editor: Editor & { readonly cm?: EditorView }): EditorVie
 export default class ReadingAnnotationPlugin extends Plugin {
 	annotationDirectory = ANNOTATION_DIR;
 	private store!: HighlightStore;
+	private pdfSelection!: ReturnType<typeof trackPdfSelection>;
 
 	override async onload(): Promise<void> {
 		const data: unknown = await this.loadData();
@@ -27,6 +29,7 @@ export default class ReadingAnnotationPlugin extends Plugin {
 		this.addSettingTab(new AnnotationSettingTab(this.app, this));
 
 		const getDirectory = () => this.annotationDirectory;
+		this.pdfSelection = trackPdfSelection(this);
 		const store = createHighlightStore(this.app.vault, getDirectory);
 		this.store = store;
 		this.registerView(
@@ -68,8 +71,8 @@ export default class ReadingAnnotationPlugin extends Plugin {
 		// panes and background notes stay in sync with what is on disk.
 		const refreshAffectedSources = (annotationPath: string): void => {
 			const sourcePaths = new Set<string>();
-			for (const { file } of this.openMarkdownViews()) {
-				if (file && getAnnotationPath(file.path, getDirectory()) === annotationPath) {
+			for (const file of this.openSourceFiles()) {
+				if (getAnnotationPath(file.path, getDirectory()) === annotationPath) {
 					sourcePaths.add(file.path);
 				}
 			}
@@ -132,11 +135,7 @@ export default class ReadingAnnotationPlugin extends Plugin {
 		});
 
 		this.addCommand({
-			editorCallback: (editor: Editor, ctx: MarkdownView | MarkdownFileInfo) => {
-				if (ctx instanceof MarkdownView) {
-					openAnnotationModal(this.app, editor, ctx, getDirectory());
-				}
-			},
+			checkCallback: (checking) => this.annotateSelection(checking),
 			id: "annotate",
 			name: "Annotate selection",
 		});
@@ -153,7 +152,7 @@ export default class ReadingAnnotationPlugin extends Plugin {
 						.setIcon("message-square")
 						.onClick(() => {
 							if (view instanceof MarkdownView) {
-								openAnnotationModal(this.app, editor, view, getDirectory());
+								openAnnotationModal(this.app, selection, view.file, getDirectory());
 							}
 						});
 				});
@@ -202,16 +201,59 @@ export default class ReadingAnnotationPlugin extends Plugin {
 
 	private async refreshOpenNotes(): Promise<void> {
 		const paths = new Set<string>();
-		for (const { file } of this.openMarkdownViews()) {
-			if (file) {
-				paths.add(file.path);
-			}
+		for (const file of this.openSourceFiles()) {
+			paths.add(file.path);
 		}
 		await Promise.all(
 			[...paths].map(async (path) => {
 				await this.store.refreshForPath(path);
 			})
 		);
+	}
+
+	private annotateSelection(checking: boolean): boolean {
+		const { workspace } = this.app;
+		const markdown = workspace.getActiveViewOfType(MarkdownView);
+		if (markdown) {
+			if (!checking) {
+				openAnnotationModal(
+					this.app,
+					markdown.editor.getSelection(),
+					markdown.file,
+					this.annotationDirectory
+				);
+			}
+			return true;
+		}
+		const view = workspace.getActiveViewOfType(FileView);
+		if (view?.getViewType() !== "pdf") {
+			return false;
+		}
+		const selection = this.pdfSelection(view);
+		if (selection && !checking) {
+			openAnnotationModal(
+				this.app,
+				selection.text,
+				view.file,
+				this.annotationDirectory,
+				selection.link
+			);
+		}
+		return Boolean(selection);
+	}
+
+	private openSourceFiles(): TFile[] {
+		const files: TFile[] = [];
+		this.app.workspace.iterateAllLeaves(({ view }) => {
+			if (
+				(view instanceof MarkdownView ||
+					(view instanceof FileView && view.getViewType() === "pdf")) &&
+				view.file
+			) {
+				files.push(view.file);
+			}
+		});
+		return files;
 	}
 
 	private openMarkdownViews(): MarkdownView[] {

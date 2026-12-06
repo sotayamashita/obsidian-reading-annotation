@@ -1,5 +1,5 @@
 import { Notice } from "obsidian";
-import type { App, Editor, MarkdownView } from "obsidian";
+import type { App, TFile } from "obsidian";
 
 import { AnnotationModal } from "./annotation-modal";
 import { ANNOTATION_DIR } from "./annotation-types";
@@ -13,17 +13,16 @@ export const showNotice = (message: string) => new Notice(message);
  */
 export const openAnnotationModal = (
 	app: App,
-	editor: Editor,
-	view: MarkdownView,
-	directory = ANNOTATION_DIR
+	selection: string,
+	file: TFile | null,
+	directory = ANNOTATION_DIR,
+	sourceLink = ""
 ): void => {
-	const selection = editor.getSelection();
 	if (!selection) {
 		showNotice("Select text to annotate");
 		return;
 	}
 
-	const { file } = view;
 	if (!file) {
 		showNotice("No active file");
 		return;
@@ -36,7 +35,7 @@ export const openAnnotationModal = (
 				file.path,
 				selection,
 				annotationType,
-				comment,
+				[comment, sourceLink].filter(Boolean).join("\n\n"),
 				directory
 			);
 			showNotice("Annotation saved");
